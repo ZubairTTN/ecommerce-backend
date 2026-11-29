@@ -1,5 +1,6 @@
 package com.zubair.ecommerce.config;
 
+import io.swagger.v3.oas.models.PathItem;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -20,11 +21,19 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception
     {
         http
-                .csrf(csrf -> csrf.ignoringRequestMatchers("/api/auth/register/customer") /* Keep CSRF protection enabled for the application, but do not require CSRF tokens for requests matching this particular URL. */
-                )
+                .csrf(csrf -> csrf.ignoringRequestMatchers(
+                        "/api/auth/register/customer",
+                        "/api/auth/activate",
+                        "/api/auth/resend-activation"
+                ))
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers(HttpMethod.POST, "/api/auth/register/customer"
-                        ).permitAll() /* means that authorization is granted without requiring authentication. */
+                        .requestMatchers(HttpMethod.POST, "/api/auth/register/customer").permitAll()
+                        .requestMatchers(HttpMethod.PUT,"/api/auth/activate").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/auth/resend-activation").permitAll()
+                        .requestMatchers(HttpMethod.POST, "api/auth/register/seller").permitAll()
+                        .requestMatchers("/swagger-ui/**",
+                                "/swagger-ui.html",
+                                "/v3/api-docs/**").permitAll()
                         .anyRequest().authenticated()
                 );
 

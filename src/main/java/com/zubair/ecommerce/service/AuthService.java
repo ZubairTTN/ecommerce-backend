@@ -2,6 +2,7 @@ package com.zubair.ecommerce.service;
 
 import com.zubair.ecommerce.dto.ApiResponseDTO;
 import com.zubair.ecommerce.dto.RegisterRequestDTO;
+import com.zubair.ecommerce.dto.SellerRegisterRequestDTO;
 
 /* Input — RegisterRequestDTO:
 * Output — ApiResponseDTO: */
@@ -9,4 +10,7 @@ import com.zubair.ecommerce.dto.RegisterRequestDTO;
 public interface AuthService {
 
     ApiResponseDTO register(RegisterRequestDTO request);
+    ApiResponseDTO activateAccount(String token);
+    ApiResponseDTO resendActivationLink(String email);
+    ApiResponseDTO registerSeller(SellerRegisterRequestDTO request);
 }
