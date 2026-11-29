@@ -1,10 +1,7 @@
 package com.zubair.ecommerce.controller;
 
 
-import com.zubair.ecommerce.dto.ApiResponseDTO;
-import com.zubair.ecommerce.dto.RegisterRequestDTO;
-import com.zubair.ecommerce.dto.ResendActivationRequestDTO;
-import com.zubair.ecommerce.dto.SellerRegisterRequestDTO;
+import com.zubair.ecommerce.dto.*;
 import com.zubair.ecommerce.service.AuthService;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
@@ -63,6 +60,17 @@ public class AuthController {
     public ResponseEntity<ApiResponseDTO> registerSeller(@Valid @RequestBody SellerRegisterRequestDTO request)
     {
         ApiResponseDTO response = authService.registerSeller(request);
+
+        return ResponseEntity
+                .status(response.getStatus())
+                .body(response);
+    }
+
+    @Operation(summary = "Verify login credentials")
+    @PostMapping("/login")
+    public ResponseEntity<ApiResponseDTO> login(@Valid @RequestBody LoginRequestDTO request)
+    {
+        ApiResponseDTO response = authService.login(request);
 
         return ResponseEntity
                 .status(response.getStatus())

@@ -1,9 +1,7 @@
 package com.zubair.ecommerce.service.impl;
-import com.zubair.ecommerce.dto.SellerRegisterRequestDTO;
+import com.zubair.ecommerce.dto.*;
 import com.zubair.ecommerce.repository.ActivationTokenRepository;
 import org.springframework.beans.factory.annotation.Value;
-import com.zubair.ecommerce.dto.ApiResponseDTO;
-import com.zubair.ecommerce.dto.RegisterRequestDTO;
 import com.zubair.ecommerce.entity.*;
 import com.zubair.ecommerce.enums.RoleEnums;
 import com.zubair.ecommerce.exception.ApiException;
@@ -11,13 +9,15 @@ import com.zubair.ecommerce.repository.*;
 import com.zubair.ecommerce.service.AuthService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import com.zubair.ecommerce.service.EmailService;
 import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.UUID;
-import com.zubair.ecommerce.dto.AddressDTO;
+
 import com.zubair.ecommerce.enums.AddressType;
 
 
@@ -34,6 +34,7 @@ public class AuthServiceImpl implements AuthService {
     private final EmailService emailService;
     private final SellerRepository sellerRepository;
     private final AddressRepository addressRepository;
+    private final AuthenticationManager authenticationManager;
 
     @Value("${app.activation-token.validity-hours}")
     private long activationTokenValidityHours;
@@ -162,6 +163,17 @@ public class AuthServiceImpl implements AuthService {
                 "Seller registered successfully. Admin approval is required.",
                 201
         );
+    }
+
+//    Login Logic
+    @Override
+    public ApiResponseDTO login(LoginRequestDTO request)
+    {
+        String email = request.getEmail().trim().toLowerCase(Locale.ROOT);
+
+        authenticationManager.authenticate(new UsernamePasswordAuthenticationToken(email, request.getPassword()));
+
+        return new ApiResponseDTO("Credentials verified successfully", 200);
     }
 
     private void createActivationToken(User user) {

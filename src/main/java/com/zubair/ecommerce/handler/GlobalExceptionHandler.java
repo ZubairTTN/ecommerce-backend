@@ -9,6 +9,7 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 
+import javax.naming.AuthenticationException;
 import java.util.stream.Collectors;
 
 @RestControllerAdvice /* Provides centralized exception handling with response-body serialization. Serialization: Java Object → JSON, Deserialization: JSON → Java Object*/
@@ -25,7 +26,7 @@ public class GlobalExceptionHandler {
                 ));
     }
 
-    @ExceptionHandler(MethodArgumentNotValidException.class) /* This method handles validation failures that occur when the client provides invalid request data. RegisterRequestDTO failure */
+    @ExceptionHandler(MethodArgumentNotValidException.class) /* This method handles validation failures that occur when the client provides invalid request data. eg. RegisterRequestDTO failure */
     public ResponseEntity<ApiResponseDTO> handleValidationException(
             MethodArgumentNotValidException exception )
     {
@@ -50,5 +51,13 @@ public class GlobalExceptionHandler {
                         "The request conflicts with stored data",
                         409
                 ));
+    }
+
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ApiResponseDTO> handleAuthenticationException(AuthenticationException exception)
+    {
+        return ResponseEntity
+                .status(401)
+                .body(new ApiResponseDTO("Authentication failed", 401));
     }
 }
