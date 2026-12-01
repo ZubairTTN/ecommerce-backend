@@ -2,12 +2,9 @@ package com.zubair.ecommerce.bootstrap;
 
 import com.zubair.ecommerce.entity.Role;
 import com.zubair.ecommerce.entity.User;
-import com.zubair.ecommerce.entity.UserRole;
-import com.zubair.ecommerce.entity.UserRoleId;
 import com.zubair.ecommerce.enums.RoleEnums;
 import com.zubair.ecommerce.repository.RoleRepository;
 import com.zubair.ecommerce.repository.UserRepository;
-import com.zubair.ecommerce.repository.UserRoleRepository;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -26,7 +23,7 @@ import java.util.Optional;
 public class AdminBootstrap implements CommandLineRunner {
     private final RoleRepository roleRepository;
     private final UserRepository userRepository;
-    private final UserRoleRepository userRoleRepository;
+//    private final UserRoleRepository userRoleRepository;
     private final PasswordEncoder passwordEncoder;
 
     @Value("${app.admin.email}")
@@ -64,16 +61,13 @@ public class AdminBootstrap implements CommandLineRunner {
         String email = adminEmail.trim().toLowerCase(Locale.ROOT);
         Optional<User> existingUser = userRepository.findByEmailIgnoreCase(email);
 
-        if(existingUser.isPresent())
-        {
-            UserRoleId assignmentId = new UserRoleId(
-                    existingUser.get().getId(),
-                    adminRole.getId()
-            );
+        if (existingUser.isPresent()) {
+            User existingAdmin = existingUser.get();
 
-            if(!userRoleRepository.existsById(assignmentId))
-            {
-                throw new IllegalStateException("Configured admin email belongs to a non-admin account");
+            if (existingAdmin.getRole().getAuthority() != RoleEnums.ROLE_ADMIN) {
+                throw new IllegalStateException(
+                        "Configured admin email belongs to a non-admin account"
+                );
             }
 
             return;
@@ -91,14 +85,8 @@ public class AdminBootstrap implements CommandLineRunner {
         admin.setInvalidAttemptCount(0);
         admin.setPasswordUpdateDate(LocalDateTime.now());
 
+        admin.setRole(adminRole);
         userRepository.save(admin);
-
-        UserRole assignment = new UserRole();
-        assignment.setId(new UserRoleId(admin.getId(), adminRole.getId()));
-        assignment.setUser(admin);
-        assignment.setRole(adminRole);
-
-        userRoleRepository.save(assignment);
 
     }
 

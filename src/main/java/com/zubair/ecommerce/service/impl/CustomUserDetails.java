@@ -13,16 +13,14 @@ public class CustomUserDetails implements UserDetails {
     private final User user;
     private final List<SimpleGrantedAuthority> authorities;
 
-    public CustomUserDetails(User user)
-    {
+    public CustomUserDetails(User user) {
         this.user = user;
 
-        this.authorities = user.getUserRoles()
-                .stream()
-                .map(assignment -> new SimpleGrantedAuthority(
-                        assignment.getRole().getAuthority().name()
-                ))
-                .toList();
+        this.authorities = List.of(
+                new SimpleGrantedAuthority(
+                        user.getRole().getAuthority().name()
+                )
+        );
     }
 
     public UUID getUserId()
