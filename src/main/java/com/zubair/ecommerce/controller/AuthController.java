@@ -13,7 +13,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import com.zubair.ecommerce.service.impl.CustomUserDetails;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/auth")
@@ -66,14 +70,26 @@ public class AuthController {
                 .body(response);
     }
 
-    @Operation(summary = "Verify login credentials")
+    @Operation(summary = "Login and obtain an access token")
     @PostMapping("/login")
-    public ResponseEntity<ApiResponseDTO> login(@Valid @RequestBody LoginRequestDTO request)
-    {
-        ApiResponseDTO response = authService.login(request);
+    public ResponseEntity<LoginResponseDTO> login(
+            @Valid @RequestBody LoginRequestDTO request) {
 
-        return ResponseEntity
-                .status(response.getStatus())
-                .body(response);
+        return ResponseEntity.ok(authService.login(request));
+    }
+
+    @Operation(summary = "Get the current authenticated account")
+    @GetMapping("/me")
+    public ResponseEntity<Map<String, Object>> currentAccount(
+            @AuthenticationPrincipal CustomUserDetails userDetails) {
+
+        return ResponseEntity.ok(Map.of(
+                "userId", userDetails.getUserId(),
+                "email", userDetails.getUsername(),
+                "role", userDetails.getAuthorities()
+                        .iterator()
+                        .next()
+                        .getAuthority()
+        ));
     }
 }
