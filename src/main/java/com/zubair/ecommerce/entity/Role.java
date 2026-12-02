@@ -24,6 +24,6 @@ public class Role {
     @Enumerated(EnumType.STRING)
     private RoleEnums authority;
 
-    @OneToMany(mappedBy = "role", fetch = FetchType.LAZY)
-    private Set<UserRole> userRoles = new HashSet<>();
+//    @OneToMany(mappedBy = "role", fetch = FetchType.LAZY)
+//    private Set<UserRole> userRoles = new HashSet<>();
 }

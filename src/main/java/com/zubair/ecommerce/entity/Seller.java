@@ -25,7 +25,7 @@ public class Seller extends ApplicationAudit {
     @Column(name = "company_contact", nullable = false, length = 10)
     private String companyContact;
 
-    @Column(name = "company_name", nullable = false, length = 30)
+    @Column(name = "company_name", nullable = false, length = 30, unique = true)
     private String companyName;
 
     @OneToOne(optional = false)

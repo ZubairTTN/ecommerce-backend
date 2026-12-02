@@ -1,0 +1,578 @@
+package com.zubair.ecommerce.service.impl;
+
+import com.zubair.ecommerce.entity.AccessToken;
+import com.zubair.ecommerce.repository.AccessTokenRepository;
+import io.jsonwebtoken.Claims;
+import java.time.Instant;
+import com.zubair.ecommerce.dto.AddressDTO;
+import com.zubair.ecommerce.dto.ApiResponseDTO;
+import com.zubair.ecommerce.dto.LoginRequestDTO;
+import com.zubair.ecommerce.dto.RegisterRequestDTO;
+import com.zubair.ecommerce.dto.SellerRegisterRequestDTO;
+import com.zubair.ecommerce.entity.ActivationToken;
+import com.zubair.ecommerce.entity.Address;
+import com.zubair.ecommerce.entity.Customer;
+import com.zubair.ecommerce.entity.Role;
+import com.zubair.ecommerce.entity.Seller;
+import com.zubair.ecommerce.entity.User;
+import com.zubair.ecommerce.enums.AddressType;
+import com.zubair.ecommerce.enums.RoleEnums;
+import com.zubair.ecommerce.exception.ApiException;
+import com.zubair.ecommerce.repository.ActivationTokenRepository;
+import com.zubair.ecommerce.repository.AddressRepository;
+import com.zubair.ecommerce.repository.CustomerRepository;
+import com.zubair.ecommerce.repository.RoleRepository;
+import com.zubair.ecommerce.repository.SellerRepository;
+import com.zubair.ecommerce.repository.UserRepository;
+import com.zubair.ecommerce.service.AuthService;
+import com.zubair.ecommerce.service.EmailService;
+import jakarta.transaction.Transactional;
+import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import com.zubair.ecommerce.dto.LoginResponseDTO;
+import com.zubair.ecommerce.util.JwtUtil;
+import org.springframework.security.core.Authentication;
+import com.zubair.ecommerce.entity.PasswordResetToken;
+import com.zubair.ecommerce.repository.PasswordResetTokenRepository;
+import java.time.temporal.ChronoUnit;
+import com.zubair.ecommerce.entity.RefreshToken;
+import com.zubair.ecommerce.repository.RefreshTokenRepository;
+import io.jsonwebtoken.JwtException;
+import org.springframework.security.authentication.BadCredentialsException;
+import java.time.LocalDateTime;
+import java.util.Locale;
+import java.util.UUID;
+import com.zubair.ecommerce.dto.ResetPasswordRequestDTO;
+@Service
+@RequiredArgsConstructor
+public class AuthServiceImpl implements AuthService {
+
+    private final UserRepository userRepository;
+    private final CustomerRepository customerRepository;
+    private final RoleRepository roleRepository;
+    private final SellerRepository sellerRepository;
+    private final AddressRepository addressRepository;
+    private final ActivationTokenRepository activationTokenRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final AuthenticationManager authenticationManager;
+    private final EmailService emailService;
+    private final JwtUtil jwtUtil;
+    private final AccessTokenRepository accessTokenRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private static final int MAX_FAILED_ATTEMPTS = 3;
+    private final PasswordResetTokenRepository passwordResetTokenRepository;
+
+    @Value("${app.password-reset.validity-minutes}")
+    private long passwordResetValidityMinutes;
+
+    @Value("${app.activation-token.validity-hours}")
+    private long activationTokenValidityHours;
+
+    @Override
+    @Transactional
+    public ApiResponseDTO register(RegisterRequestDTO request) {
+        if (!request.getPassword().equals(request.getConfirmPassword())) {
+            throw new ApiException("Passwords do not match", 400);
+        }
+
+        String email = request.getEmail()
+                .trim()
+                .toLowerCase(Locale.ROOT);
+
+        if (userRepository.existsByEmailIgnoreCase(email)) {
+            throw new ApiException("Email is already registered", 409);
+        }
+
+        Role customerRole = roleRepository
+                .findByAuthority(RoleEnums.ROLE_CUSTOMER)
+                .orElseThrow(() ->
+                        new IllegalStateException("Customer role is missing"));
+
+        User user = new User();
+        user.setEmail(email);
+        user.setFirstName(request.getFirstName());
+        user.setMiddleName(request.getMiddleName());
+        user.setLastName(request.getLastName());
+        user.setHashedPassword(
+                passwordEncoder.encode(request.getPassword())
+        );
+        user.setActive(false);
+        user.setPasswordUpdateDate(LocalDateTime.now());
+        user.setRole(customerRole);
+
+        userRepository.save(user);
+
+        Customer customer = new Customer();
+        customer.setUser(user);
+        customer.setContact(request.getPhoneNumber());
+
+        customerRepository.save(customer);
+
+        createActivationToken(user);
+
+        return new ApiResponseDTO(
+                "Customer account created. Activation is required.",
+                201
+        );
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDTO registerSeller(SellerRegisterRequestDTO request) {
+        if (!request.getPassword().equals(request.getConfirmPassword())) {
+            throw new ApiException("Passwords do not match", 400);
+        }
+
+        String email = request.getEmail()
+                .trim()
+                .toLowerCase(Locale.ROOT);
+
+        String gst = request.getGst()
+                .trim()
+                .toUpperCase(Locale.ROOT);
+
+        String companyName = request.getCompanyName().trim();
+
+        if (userRepository.existsByEmailIgnoreCase(email)) {
+            throw new ApiException("Email is already registered", 409);
+        }
+
+        if (sellerRepository.existsByGstIgnoreCase(gst)) {
+            throw new ApiException("GST number is already registered", 409);
+        }
+
+        if (sellerRepository.existsByCompanyNameIgnoreCase(companyName)) {
+            throw new ApiException(
+                    "Company name is already registered",
+                    409
+            );
+        }
+
+        AddressDTO addressRequest = request.getAddress();
+
+        if (addressRequest.getLabel() != AddressType.OFFICE) {
+            throw new ApiException(
+                    "Seller address must use OFFICE label",
+                    400
+            );
+        }
+
+        Role sellerRole = roleRepository
+                .findByAuthority(RoleEnums.ROLE_SELLER)
+                .orElseThrow(() ->
+                        new IllegalStateException("Seller role is missing"));
+
+        User user = new User();
+        user.setEmail(email);
+        user.setFirstName(request.getFirstName());
+        user.setMiddleName(request.getMiddleName());
+        user.setLastName(request.getLastName());
+        user.setHashedPassword(
+                passwordEncoder.encode(request.getPassword())
+        );
+        user.setActive(false);
+        user.setPasswordUpdateDate(LocalDateTime.now());
+        user.setRole(sellerRole);
+
+        userRepository.save(user);
+
+        Seller seller = new Seller();
+        seller.setUser(user);
+        seller.setGst(gst);
+        seller.setCompanyName(companyName);
+        seller.setCompanyContact(request.getCompanyContact());
+        seller.setApproved(false);
+
+        sellerRepository.save(seller);
+
+        Address address = new Address();
+        address.setUser(user);
+        address.setAddressLine(addressRequest.getAddressLine());
+        address.setCity(addressRequest.getCity());
+        address.setState(addressRequest.getState());
+        address.setCountry(addressRequest.getCountry());
+        address.setZipCode(addressRequest.getZipCode());
+        address.setLabel(addressRequest.getLabel());
+
+        addressRepository.save(address);
+
+        emailService.sendSellerRegistrationEmail(user.getEmail());
+
+        return new ApiResponseDTO(
+                "Seller registered successfully. Admin approval is required.",
+                201
+        );
+    }
+
+    @Override
+    @Transactional(dontRollbackOn = BadCredentialsException.class)
+    public LoginResponseDTO login(LoginRequestDTO request) {
+        String email = request.getEmail()
+                .trim()
+                .toLowerCase(Locale.ROOT);
+
+        User user = userRepository.findByEmailIgnoreCase(email)
+                .orElseThrow(() ->
+                        new BadCredentialsException("Authentication failed"));
+
+        try {
+            authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(
+                            email,
+                            request.getPassword()
+                    )
+            );
+        } catch (BadCredentialsException exception) {
+            if (user.getRole().getAuthority() != RoleEnums.ROLE_ADMIN) {
+                int currentCount = user.getInvalidAttemptCount() == null
+                        ? 0
+                        : user.getInvalidAttemptCount();
+
+                int newCount = currentCount + 1;
+                user.setInvalidAttemptCount(newCount);
+
+                if (newCount >= MAX_FAILED_ATTEMPTS) {
+                    user.setLocked(true);
+                    emailService.sendAccountLockedEmail(user.getEmail());
+                }
+            }
+
+            throw exception;
+        }
+
+        user.setInvalidAttemptCount(0);
+
+        return issueTokens(user);
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDTO logout(
+            UUID userId,
+            String accessToken,
+            String refreshToken) {
+
+        Claims accessClaims;
+        Claims refreshClaims;
+
+        try {
+            accessClaims = jwtUtil.parseAccessToken(accessToken);
+            refreshClaims = jwtUtil.parseRefreshToken(refreshToken);
+        } catch (JwtException | IllegalArgumentException exception) {
+            throw new ApiException("Invalid or expired token", 401);
+        }
+
+        String refreshTokenId = refreshClaims.getId();
+
+        if (refreshTokenId == null || refreshTokenId.isBlank()) {
+            throw new ApiException("Invalid refresh token", 401);
+        }
+
+        RefreshToken storedToken = refreshTokenRepository
+                .findByTokenId(refreshTokenId)
+                .orElseThrow(() ->
+                        new ApiException("Refresh token is not recognized", 401));
+
+        if (storedToken.isRevoked()
+                || !storedToken.getExpiresAt().isAfter(Instant.now())) {
+            throw new ApiException("Refresh token is revoked or expired", 401);
+        }
+
+        if (!storedToken.getUser().getId().equals(userId)
+                || !userId.toString().equals(
+                refreshClaims.get("userId", String.class))
+                || !userId.toString().equals(
+                accessClaims.get("userId", String.class))
+                || !storedToken.getAccessTokenJti().equals(accessClaims.getId())) {
+            throw new ApiException("Tokens do not belong to this session", 401);
+        }
+
+        storedToken.setRevoked(true);
+
+        accessTokenRepository.deleteByJtiAndUser_Id(
+                accessClaims.getId(),
+                userId
+        );
+
+        return new ApiResponseDTO("Logged out successfully", 200);
+    }
+
+    @Override
+    @Transactional(dontRollbackOn = ApiException.class)
+    public ApiResponseDTO resetPassword(ResetPasswordRequestDTO request) {
+        if (!request.getPassword().equals(request.getConfirmPassword())) {
+            throw new ApiException("Passwords do not match", 400);
+        }
+
+        PasswordResetToken resetToken = passwordResetTokenRepository
+                .findByToken(request.getToken())
+                .orElseThrow(() ->
+                        new ApiException("Password reset token is invalid", 400));
+
+        if (!resetToken.getExpiresAt().isAfter(Instant.now())) {
+            passwordResetTokenRepository.delete(resetToken);
+
+            throw new ApiException("Password reset token has expired", 400);
+        }
+
+        User user = resetToken.getUser();
+
+        if (user.isDeleted()) {
+            throw new ApiException("Account not found", 404);
+        }
+
+        if (!user.isActive()) {
+            throw new ApiException("Account must be activated first", 400);
+        }
+
+        user.setHashedPassword(
+                passwordEncoder.encode(request.getPassword())
+        );
+        user.setPasswordUpdateDate(LocalDateTime.now());
+
+        refreshTokenRepository.deleteByUser_Id(user.getId());
+        accessTokenRepository.deleteByUser_Id(user.getId());
+        passwordResetTokenRepository.delete(resetToken);
+
+        emailService.sendPasswordChangedEmail(user.getEmail());
+
+        return new ApiResponseDTO("Password reset successfully", 200);
+    }
+
+    /* Access and Refresh Token */
+    private LoginResponseDTO issueTokens(User user) {
+        String role = user.getRole().getAuthority().name();
+
+        String accessToken = jwtUtil.generateAccessToken(
+                user.getId(),
+                user.getEmail(),
+                role
+        );
+
+        Claims accessClaims = jwtUtil.parseAccessToken(accessToken);
+
+        AccessToken accessRecord = new AccessToken();
+        accessRecord.setJti(accessClaims.getId());
+        accessRecord.setUser(user);
+        accessRecord.setCreatedAt(Instant.now());
+        accessRecord.setExpiresAt(accessClaims.getExpiration().toInstant());
+
+        accessTokenRepository.save(accessRecord);
+
+        String refreshToken = jwtUtil.generateRefreshToken(
+                user.getId(),
+                user.getEmail()
+        );
+
+        Claims refreshClaims = jwtUtil.parseRefreshToken(refreshToken);
+
+        RefreshToken refreshRecord = new RefreshToken();
+        refreshRecord.setTokenId(refreshClaims.getId());
+        refreshRecord.setAccessTokenJti(accessClaims.getId());
+        refreshRecord.setUser(user);
+        refreshRecord.setCreatedAt(Instant.now());
+        refreshRecord.setExpiresAt(refreshClaims.getExpiration().toInstant());
+
+        refreshTokenRepository.save(refreshRecord);
+
+        return new LoginResponseDTO(
+                accessToken,
+                refreshToken,
+                "Bearer",
+                user.getEmail(),
+                role
+        );
+    }
+
+    @Override
+    @Transactional(dontRollbackOn = ApiException.class)
+    public ApiResponseDTO activateAccount(String token) {
+        ActivationToken activationToken = activationTokenRepository
+                .findByToken(token)
+                .orElseThrow(() ->
+                        new ApiException("Activation token is invalid", 400));
+
+        User user = activationToken.getUser();
+
+        if (user.isDeleted()) {
+            throw new ApiException("Account not found", 404);
+        }
+
+        if (user.getRole().getAuthority() != RoleEnums.ROLE_CUSTOMER) {
+            throw new ApiException(
+                    "Email activation is available for customer accounts",
+                    400
+            );
+        }
+
+        if (user.isActive()) {
+            throw new ApiException("Account is already active", 400);
+        }
+
+        if (!activationToken.getExpiryDate().isAfter(LocalDateTime.now())) {
+            activationTokenRepository.delete(activationToken);
+            createActivationToken(user);
+
+            throw new ApiException(
+                    "Activation token expired. A new token has been emailed.",
+                    400
+            );
+        }
+
+        user.setActive(true);
+        activationTokenRepository.delete(activationToken);
+
+        emailService.sendAccountActivationEmail(user.getEmail());
+
+        return new ApiResponseDTO(
+                "Account activated successfully",
+                200
+        );
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDTO resendActivationLink(String email) {
+        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+
+        User user = userRepository
+                .findByEmailIgnoreCase(normalizedEmail)
+                .orElseThrow(() ->
+                        new ApiException("Account not found", 404));
+
+        if (user.isDeleted()) {
+            throw new ApiException("Account not found", 404);
+        }
+
+        if (user.isActive()) {
+            throw new ApiException("Account is already active", 400);
+        }
+
+        if (user.getRole().getAuthority() != RoleEnums.ROLE_CUSTOMER
+                || customerRepository.findByUserId(user.getId()).isEmpty()) {
+            throw new ApiException(
+                    "Email activation is available for customer accounts",
+                    400
+            );
+        }
+
+        activationTokenRepository.deleteByUser(user);
+        createActivationToken(user);
+
+        return new ApiResponseDTO(
+                "A new activation token has been emailed.",
+                200
+        );
+    }
+
+    private void createActivationToken(User user) {
+        ActivationToken activationToken = new ActivationToken();
+        activationToken.setToken(UUID.randomUUID().toString());
+        activationToken.setUser(user);
+        activationToken.setExpiryDate(
+                LocalDateTime.now().plusHours(activationTokenValidityHours)
+        );
+
+        activationTokenRepository.save(activationToken);
+
+        emailService.sendActivationEmail(
+                user.getEmail(),
+                activationToken.getToken()
+        );
+    }
+
+    @Override
+    @Transactional
+    public LoginResponseDTO refresh(String refreshToken) {
+        Claims claims;
+
+        try {
+            claims = jwtUtil.parseRefreshToken(refreshToken);
+        } catch (JwtException | IllegalArgumentException exception) {
+            throw new ApiException("Invalid or expired refresh token", 401);
+        }
+
+        String tokenId = claims.getId();
+
+        if (tokenId == null || tokenId.isBlank()) {
+            throw new ApiException("Invalid refresh token", 401);
+        }
+
+        RefreshToken storedToken = refreshTokenRepository
+                .findByTokenId(tokenId)
+                .orElseThrow(() ->
+                        new ApiException("Refresh token is not recognized", 401));
+
+        if (storedToken.isRevoked()
+                || !storedToken.getExpiresAt().isAfter(Instant.now())) {
+            throw new ApiException("Refresh token is revoked or expired", 401);
+        }
+
+        User user = storedToken.getUser();
+
+        if (!user.getId().toString().equals(claims.get("userId", String.class))
+                || !user.getEmail().equals(claims.getSubject())) {
+            throw new ApiException("Refresh token identity mismatch", 401);
+        }
+
+        if (!user.isActive()
+                || user.isDeleted()
+                || user.isLocked()
+                || user.isExpired()) {
+            throw new ApiException("Account cannot refresh tokens", 401);
+        }
+
+        storedToken.setRevoked(true);
+
+        accessTokenRepository.deleteByJtiAndUser_Id(
+                storedToken.getAccessTokenJti(),
+                user.getId()
+        );
+
+        return issueTokens(user);
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDTO requestPasswordReset(String email) {
+        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+
+        User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
+                .orElseThrow(() ->
+                        new ApiException("Account not found", 404));
+
+        if (user.isDeleted()) {
+            throw new ApiException("Account not found", 404);
+        }
+
+        if (!user.isActive()) {
+            throw new ApiException("Account must be activated first", 400);
+        }
+
+        PasswordResetToken resetToken = passwordResetTokenRepository
+                .findByUser_Id(user.getId())
+                .orElseGet(PasswordResetToken::new);
+
+        resetToken.setUser(user);
+        resetToken.setToken(UUID.randomUUID().toString());
+        resetToken.setExpiresAt(
+                Instant.now().plus(
+                        passwordResetValidityMinutes,
+                        ChronoUnit.MINUTES
+                )
+        );
+
+        passwordResetTokenRepository.save(resetToken);
+
+        emailService.sendPasswordResetEmail(
+                user.getEmail(),
+                resetToken.getToken()
+        );
+
+        return new ApiResponseDTO("Password reset instructions emailed.", 200);
+    }
+}
