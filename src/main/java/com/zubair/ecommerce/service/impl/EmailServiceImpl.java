@@ -13,6 +13,8 @@ public class EmailServiceImpl implements EmailService {
     private final JavaMailSender mailSender;
     private final String from;
     private final long activationTokenValidityHours;
+    @Value("${app.password-reset.validity-minutes}")
+    private long passwordResetValidityMinutes;
 
     public EmailServiceImpl(
             JavaMailSender mailSender,
@@ -71,6 +73,59 @@ public class EmailServiceImpl implements EmailService {
         message.setText(
                 "Your seller registration was received.\n\n"
                         + "Your account is awaiting admin approval."
+        );
+
+        mailSender.send(message);
+    }
+
+    @Override
+    @Async
+    public void sendAccountLockedEmail(String toEmail) {
+        SimpleMailMessage message = new SimpleMailMessage();
+
+        message.setFrom(from);
+        message.setTo(toEmail);
+        message.setSubject("Your ecommerce account has been locked");
+        message.setText(
+                "Your account has been locked after three incorrect "
+                        + "password attempts. Please contact support."
+        );
+
+        mailSender.send(message);
+    }
+
+    @Override
+    @Async
+    public void sendPasswordResetEmail(String toEmail, String token) {
+        SimpleMailMessage message = new SimpleMailMessage();
+
+        message.setFrom(from);
+        message.setTo(toEmail);
+        message.setSubject("Reset your ecommerce password");
+        message.setText(
+                "A password reset was requested for your account.\n\n"
+                        + "Your reset token is:\n"
+                        + token
+                        + "\n\nThis token expires in "
+                        + passwordResetValidityMinutes
+                        + " minutes.\n\n"
+                        + "If you did not request this, you can ignore this email."
+        );
+
+        mailSender.send(message);
+    }
+
+    @Override
+    @Async
+    public void sendPasswordChangedEmail(String toEmail) {
+        SimpleMailMessage message = new SimpleMailMessage();
+
+        message.setFrom(from);
+        message.setTo(toEmail);
+        message.setSubject("Your ecommerce password was changed");
+        message.setText(
+                "Your account password has been changed successfully.\n\n"
+                        + "If you did not make this change, contact support."
         );
 
         mailSender.send(message);

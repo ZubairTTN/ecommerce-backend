@@ -10,4 +10,5 @@ public interface AccessTokenRepository extends JpaRepository<AccessToken, UUID> 
 
     boolean existsByJtiAndUser_IdAndExpiresAtAfter(String jti, UUID userId, Instant now);
     void deleteByJtiAndUser_Id(String jti, UUID userId);
+    void deleteByUser_Id(UUID userId);
 }

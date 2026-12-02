@@ -36,14 +36,17 @@ import org.springframework.stereotype.Service;
 import com.zubair.ecommerce.dto.LoginResponseDTO;
 import com.zubair.ecommerce.util.JwtUtil;
 import org.springframework.security.core.Authentication;
+import com.zubair.ecommerce.entity.PasswordResetToken;
+import com.zubair.ecommerce.repository.PasswordResetTokenRepository;
+import java.time.temporal.ChronoUnit;
 import com.zubair.ecommerce.entity.RefreshToken;
 import com.zubair.ecommerce.repository.RefreshTokenRepository;
 import io.jsonwebtoken.JwtException;
-
+import org.springframework.security.authentication.BadCredentialsException;
 import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.UUID;
-
+import com.zubair.ecommerce.dto.ResetPasswordRequestDTO;
 @Service
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
@@ -60,6 +63,11 @@ public class AuthServiceImpl implements AuthService {
     private final JwtUtil jwtUtil;
     private final AccessTokenRepository accessTokenRepository;
     private final RefreshTokenRepository refreshTokenRepository;
+    private static final int MAX_FAILED_ATTEMPTS = 3;
+    private final PasswordResetTokenRepository passwordResetTokenRepository;
+
+    @Value("${app.password-reset.validity-minutes}")
+    private long passwordResetValidityMinutes;
 
     @Value("${app.activation-token.validity-hours}")
     private long activationTokenValidityHours;
@@ -201,26 +209,42 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
-    @Transactional
+    @Transactional(dontRollbackOn = BadCredentialsException.class)
     public LoginResponseDTO login(LoginRequestDTO request) {
         String email = request.getEmail()
                 .trim()
                 .toLowerCase(Locale.ROOT);
 
-        Authentication authentication =
-                authenticationManager.authenticate(
-                        new UsernamePasswordAuthenticationToken(
-                                email,
-                                request.getPassword()
-                        )
-                );
-
-        CustomUserDetails userDetails =
-                (CustomUserDetails) authentication.getPrincipal();
-
-        User user = userRepository.findById(userDetails.getUserId())
+        User user = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() ->
-                        new IllegalStateException("Authenticated account is missing"));
+                        new BadCredentialsException("Authentication failed"));
+
+        try {
+            authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(
+                            email,
+                            request.getPassword()
+                    )
+            );
+        } catch (BadCredentialsException exception) {
+            if (user.getRole().getAuthority() != RoleEnums.ROLE_ADMIN) {
+                int currentCount = user.getInvalidAttemptCount() == null
+                        ? 0
+                        : user.getInvalidAttemptCount();
+
+                int newCount = currentCount + 1;
+                user.setInvalidAttemptCount(newCount);
+
+                if (newCount >= MAX_FAILED_ATTEMPTS) {
+                    user.setLocked(true);
+                    emailService.sendAccountLockedEmail(user.getEmail());
+                }
+            }
+
+            throw exception;
+        }
+
+        user.setInvalidAttemptCount(0);
 
         return issueTokens(user);
     }
@@ -275,6 +299,48 @@ public class AuthServiceImpl implements AuthService {
         );
 
         return new ApiResponseDTO("Logged out successfully", 200);
+    }
+
+    @Override
+    @Transactional(dontRollbackOn = ApiException.class)
+    public ApiResponseDTO resetPassword(ResetPasswordRequestDTO request) {
+        if (!request.getPassword().equals(request.getConfirmPassword())) {
+            throw new ApiException("Passwords do not match", 400);
+        }
+
+        PasswordResetToken resetToken = passwordResetTokenRepository
+                .findByToken(request.getToken())
+                .orElseThrow(() ->
+                        new ApiException("Password reset token is invalid", 400));
+
+        if (!resetToken.getExpiresAt().isAfter(Instant.now())) {
+            passwordResetTokenRepository.delete(resetToken);
+
+            throw new ApiException("Password reset token has expired", 400);
+        }
+
+        User user = resetToken.getUser();
+
+        if (user.isDeleted()) {
+            throw new ApiException("Account not found", 404);
+        }
+
+        if (!user.isActive()) {
+            throw new ApiException("Account must be activated first", 400);
+        }
+
+        user.setHashedPassword(
+                passwordEncoder.encode(request.getPassword())
+        );
+        user.setPasswordUpdateDate(LocalDateTime.now());
+
+        refreshTokenRepository.deleteByUser_Id(user.getId());
+        accessTokenRepository.deleteByUser_Id(user.getId());
+        passwordResetTokenRepository.delete(resetToken);
+
+        emailService.sendPasswordChangedEmail(user.getEmail());
+
+        return new ApiResponseDTO("Password reset successfully", 200);
     }
 
     /* Access and Refresh Token */
@@ -468,5 +534,45 @@ public class AuthServiceImpl implements AuthService {
         );
 
         return issueTokens(user);
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDTO requestPasswordReset(String email) {
+        String normalizedEmail = email.trim().toLowerCase(Locale.ROOT);
+
+        User user = userRepository.findByEmailIgnoreCase(normalizedEmail)
+                .orElseThrow(() ->
+                        new ApiException("Account not found", 404));
+
+        if (user.isDeleted()) {
+            throw new ApiException("Account not found", 404);
+        }
+
+        if (!user.isActive()) {
+            throw new ApiException("Account must be activated first", 400);
+        }
+
+        PasswordResetToken resetToken = passwordResetTokenRepository
+                .findByUser_Id(user.getId())
+                .orElseGet(PasswordResetToken::new);
+
+        resetToken.setUser(user);
+        resetToken.setToken(UUID.randomUUID().toString());
+        resetToken.setExpiresAt(
+                Instant.now().plus(
+                        passwordResetValidityMinutes,
+                        ChronoUnit.MINUTES
+                )
+        );
+
+        passwordResetTokenRepository.save(resetToken);
+
+        emailService.sendPasswordResetEmail(
+                user.getEmail(),
+                resetToken.getToken()
+        );
+
+        return new ApiResponseDTO("Password reset instructions emailed.", 200);
     }
 }

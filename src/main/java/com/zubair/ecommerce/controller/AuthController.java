@@ -120,4 +120,29 @@ public class AuthController {
                 )
         );
     }
+
+    @Operation(summary = "Request a password reset token")
+    @PostMapping("/forgot-password")
+    public ResponseEntity<ApiResponseDTO> forgotPassword(
+            @Valid @RequestBody ForgotPasswordRequestDTO request) {
+
+        ApiResponseDTO response =
+                authService.requestPasswordReset(request.getEmail());
+
+        return ResponseEntity
+                .status(response.getStatus())
+                .body(response);
+    }
+
+    @Operation(summary = "Reset password using an emailed token")
+    @PutMapping("/reset-password")
+    public ResponseEntity<ApiResponseDTO> resetPassword(
+            @Valid @RequestBody ResetPasswordRequestDTO request) {
+
+        ApiResponseDTO response = authService.resetPassword(request);
+
+        return ResponseEntity
+                .status(response.getStatus())
+                .body(response);
+    }
 }

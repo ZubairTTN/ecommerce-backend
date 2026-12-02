@@ -76,11 +76,12 @@ public class SecurityConfig {
                                 "/api/auth/resend-activation",
                                 "/api/auth/login",
                                 "/api/auth/refresh",
-                                "/api/auth/logout"
+                                "/api/auth/forgot-password"
                         ).permitAll()
                         .requestMatchers(
                                 HttpMethod.PUT,
-                                "/api/auth/activate"
+                                "/api/auth/activate",
+                                "/api/auth/reset-password"
                         ).permitAll()
                         .requestMatchers(
                                 "/swagger-ui/**",

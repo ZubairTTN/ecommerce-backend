@@ -13,4 +13,6 @@ public interface RefreshTokenRepository
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<RefreshToken> findByTokenId(String tokenId);
+
+    void deleteByUser_Id(UUID userId);
 }

@@ -19,5 +19,7 @@ public interface AuthService {
             UUID userId,
             String accessToken,
             String refreshToken);
+    ApiResponseDTO requestPasswordReset(String email);
+    ApiResponseDTO resetPassword(ResetPasswordRequestDTO request);
 
 }
