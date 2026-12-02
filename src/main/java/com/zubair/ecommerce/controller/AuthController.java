@@ -16,7 +16,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import com.zubair.ecommerce.service.impl.CustomUserDetails;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
-
+import org.springframework.web.bind.annotation.RequestHeader;
 import java.util.Map;
 
 @RestController
@@ -82,7 +82,7 @@ public class AuthController {
     @GetMapping("/me")
     public ResponseEntity<Map<String, Object>> currentAccount(
             @AuthenticationPrincipal CustomUserDetails userDetails) {
-
+        /* @AuthenticationPrincipal is a Spring Security annotation that automatically retrieves the principal of the currently authenticated user and injects it into the controller method. */
         return ResponseEntity.ok(Map.of(
                 "userId", userDetails.getUserId(),
                 "email", userDetails.getUsername(),
@@ -91,5 +91,33 @@ public class AuthController {
                         .next()
                         .getAuthority()
         ));
+    }
+
+    @Operation(summary = "Rotate refresh token and obtain new tokens")
+    @PostMapping("/refresh")
+    public ResponseEntity<LoginResponseDTO> refresh(
+            @Valid @RequestBody RefreshTokenRequestDTO request) {
+
+        return ResponseEntity.ok(
+                authService.refresh(request.getRefreshToken())
+        );
+    }
+
+    @Operation(summary = "Log out the current token pair")
+    @PostMapping("/logout")
+    public ResponseEntity<ApiResponseDTO> logout(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestHeader("Authorization") String authorization,
+            @Valid @RequestBody RefreshTokenRequestDTO request) {
+
+        String accessToken = authorization.substring(7);
+
+        return ResponseEntity.ok(
+                authService.logout(
+                        userDetails.getUserId(),
+                        accessToken,
+                        request.getRefreshToken()
+                )
+        );
     }
 }

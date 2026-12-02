@@ -1,6 +1,7 @@
 package com.zubair.ecommerce.config;
 
 import com.zubair.ecommerce.filter.JwtAuthenticationFilter;
+import com.zubair.ecommerce.repository.AccessTokenRepository;
 import com.zubair.ecommerce.service.impl.CustomUserDetailsServiceImpl;
 import com.zubair.ecommerce.util.JwtUtil;
 import jakarta.servlet.http.HttpServletResponse;
@@ -43,11 +44,12 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             JwtUtil jwtUtil,
-            CustomUserDetailsServiceImpl userDetailsService)
+            CustomUserDetailsServiceImpl userDetailsService,
+            AccessTokenRepository accessTokenRepository)
             throws Exception {
 
         JwtAuthenticationFilter jwtFilter =
-                new JwtAuthenticationFilter(jwtUtil, userDetailsService);
+                new JwtAuthenticationFilter(jwtUtil, userDetailsService, accessTokenRepository);
 
         http
                 .csrf(csrf -> csrf.disable())
@@ -72,7 +74,9 @@ public class SecurityConfig {
                                 "/api/auth/register/customer",
                                 "/api/auth/register/seller",
                                 "/api/auth/resend-activation",
-                                "/api/auth/login"
+                                "/api/auth/login",
+                                "/api/auth/refresh",
+                                "/api/auth/logout"
                         ).permitAll()
                         .requestMatchers(
                                 HttpMethod.PUT,

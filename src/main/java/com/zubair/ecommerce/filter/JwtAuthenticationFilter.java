@@ -14,10 +14,12 @@ import org.springframework.security.authentication.AccountStatusUserDetailsCheck
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.authentication.WebAuthenticationDetailsSource;
 import org.springframework.web.filter.OncePerRequestFilter;
-
+import com.zubair.ecommerce.repository.AccessTokenRepository;
+import java.time.Instant;
 import java.io.IOException;
 
 @RequiredArgsConstructor
@@ -25,6 +27,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private final JwtUtil jwtUtil;
     private final CustomUserDetailsServiceImpl userDetailsService;
+    private final AccessTokenRepository accessTokenRepository;
 
     @Override
     protected void doFilterInternal(
@@ -62,6 +65,23 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             new AccountStatusUserDetailsChecker().check(userDetails);
 
+            String jti = claims.getId();
+
+            if (jti == null || jti.isBlank()) {
+                throw new BadCredentialsException("Token identifier is missing");
+            }
+
+            boolean tokenIsActive =
+                    accessTokenRepository.existsByJtiAndUser_IdAndExpiresAtAfter(
+                            jti,
+                            userDetails.getUserId(),
+                            Instant.now()
+                    );
+
+            if (!tokenIsActive) {
+                throw new BadCredentialsException("Access token is revoked or expired");
+            }
+
             UsernamePasswordAuthenticationToken authentication =
                     new UsernamePasswordAuthenticationToken(
                             userDetails,
@@ -74,7 +94,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                             .buildDetails(request)
             );
 
-            var context = SecurityContextHolder.createEmptyContext();
+            SecurityContext context = SecurityContextHolder.createEmptyContext();
             context.setAuthentication(authentication);
             SecurityContextHolder.setContext(context);
 

@@ -1,5 +1,9 @@
 package com.zubair.ecommerce.service.impl;
 
+import com.zubair.ecommerce.entity.AccessToken;
+import com.zubair.ecommerce.repository.AccessTokenRepository;
+import io.jsonwebtoken.Claims;
+import java.time.Instant;
 import com.zubair.ecommerce.dto.AddressDTO;
 import com.zubair.ecommerce.dto.ApiResponseDTO;
 import com.zubair.ecommerce.dto.LoginRequestDTO;
@@ -32,6 +36,9 @@ import org.springframework.stereotype.Service;
 import com.zubair.ecommerce.dto.LoginResponseDTO;
 import com.zubair.ecommerce.util.JwtUtil;
 import org.springframework.security.core.Authentication;
+import com.zubair.ecommerce.entity.RefreshToken;
+import com.zubair.ecommerce.repository.RefreshTokenRepository;
+import io.jsonwebtoken.JwtException;
 
 import java.time.LocalDateTime;
 import java.util.Locale;
@@ -51,6 +58,8 @@ public class AuthServiceImpl implements AuthService {
     private final AuthenticationManager authenticationManager;
     private final EmailService emailService;
     private final JwtUtil jwtUtil;
+    private final AccessTokenRepository accessTokenRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
 
     @Value("${app.activation-token.validity-hours}")
     private long activationTokenValidityHours;
@@ -192,6 +201,7 @@ public class AuthServiceImpl implements AuthService {
     }
 
     @Override
+    @Transactional
     public LoginResponseDTO login(LoginRequestDTO request) {
         String email = request.getEmail()
                 .trim()
@@ -208,21 +218,106 @@ public class AuthServiceImpl implements AuthService {
         CustomUserDetails userDetails =
                 (CustomUserDetails) authentication.getPrincipal();
 
-        String role = userDetails.getAuthorities()
-                .iterator()
-                .next()
-                .getAuthority();
+        User user = userRepository.findById(userDetails.getUserId())
+                .orElseThrow(() ->
+                        new IllegalStateException("Authenticated account is missing"));
+
+        return issueTokens(user);
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDTO logout(
+            UUID userId,
+            String accessToken,
+            String refreshToken) {
+
+        Claims accessClaims;
+        Claims refreshClaims;
+
+        try {
+            accessClaims = jwtUtil.parseAccessToken(accessToken);
+            refreshClaims = jwtUtil.parseRefreshToken(refreshToken);
+        } catch (JwtException | IllegalArgumentException exception) {
+            throw new ApiException("Invalid or expired token", 401);
+        }
+
+        String refreshTokenId = refreshClaims.getId();
+
+        if (refreshTokenId == null || refreshTokenId.isBlank()) {
+            throw new ApiException("Invalid refresh token", 401);
+        }
+
+        RefreshToken storedToken = refreshTokenRepository
+                .findByTokenId(refreshTokenId)
+                .orElseThrow(() ->
+                        new ApiException("Refresh token is not recognized", 401));
+
+        if (storedToken.isRevoked()
+                || !storedToken.getExpiresAt().isAfter(Instant.now())) {
+            throw new ApiException("Refresh token is revoked or expired", 401);
+        }
+
+        if (!storedToken.getUser().getId().equals(userId)
+                || !userId.toString().equals(
+                refreshClaims.get("userId", String.class))
+                || !userId.toString().equals(
+                accessClaims.get("userId", String.class))
+                || !storedToken.getAccessTokenJti().equals(accessClaims.getId())) {
+            throw new ApiException("Tokens do not belong to this session", 401);
+        }
+
+        storedToken.setRevoked(true);
+
+        accessTokenRepository.deleteByJtiAndUser_Id(
+                accessClaims.getId(),
+                userId
+        );
+
+        return new ApiResponseDTO("Logged out successfully", 200);
+    }
+
+    /* Access and Refresh Token */
+    private LoginResponseDTO issueTokens(User user) {
+        String role = user.getRole().getAuthority().name();
 
         String accessToken = jwtUtil.generateAccessToken(
-                userDetails.getUserId(),
-                userDetails.getUsername(),
+                user.getId(),
+                user.getEmail(),
                 role
         );
 
+        Claims accessClaims = jwtUtil.parseAccessToken(accessToken);
+
+        AccessToken accessRecord = new AccessToken();
+        accessRecord.setJti(accessClaims.getId());
+        accessRecord.setUser(user);
+        accessRecord.setCreatedAt(Instant.now());
+        accessRecord.setExpiresAt(accessClaims.getExpiration().toInstant());
+
+        accessTokenRepository.save(accessRecord);
+
+        String refreshToken = jwtUtil.generateRefreshToken(
+                user.getId(),
+                user.getEmail()
+        );
+
+        Claims refreshClaims = jwtUtil.parseRefreshToken(refreshToken);
+
+        RefreshToken refreshRecord = new RefreshToken();
+        refreshRecord.setTokenId(refreshClaims.getId());
+        refreshRecord.setAccessTokenJti(accessClaims.getId());
+        refreshRecord.setUser(user);
+        refreshRecord.setCreatedAt(Instant.now());
+        refreshRecord.setExpiresAt(refreshClaims.getExpiration().toInstant());
+
+        refreshTokenRepository.save(refreshRecord);
+
         return new LoginResponseDTO(
                 accessToken,
+                refreshToken,
                 "Bearer",
-                userDetails.getUsername(),
+                user.getEmail(),
                 role
         );
     }
@@ -322,5 +417,56 @@ public class AuthServiceImpl implements AuthService {
                 user.getEmail(),
                 activationToken.getToken()
         );
+    }
+
+    @Override
+    @Transactional
+    public LoginResponseDTO refresh(String refreshToken) {
+        Claims claims;
+
+        try {
+            claims = jwtUtil.parseRefreshToken(refreshToken);
+        } catch (JwtException | IllegalArgumentException exception) {
+            throw new ApiException("Invalid or expired refresh token", 401);
+        }
+
+        String tokenId = claims.getId();
+
+        if (tokenId == null || tokenId.isBlank()) {
+            throw new ApiException("Invalid refresh token", 401);
+        }
+
+        RefreshToken storedToken = refreshTokenRepository
+                .findByTokenId(tokenId)
+                .orElseThrow(() ->
+                        new ApiException("Refresh token is not recognized", 401));
+
+        if (storedToken.isRevoked()
+                || !storedToken.getExpiresAt().isAfter(Instant.now())) {
+            throw new ApiException("Refresh token is revoked or expired", 401);
+        }
+
+        User user = storedToken.getUser();
+
+        if (!user.getId().toString().equals(claims.get("userId", String.class))
+                || !user.getEmail().equals(claims.getSubject())) {
+            throw new ApiException("Refresh token identity mismatch", 401);
+        }
+
+        if (!user.isActive()
+                || user.isDeleted()
+                || user.isLocked()
+                || user.isExpired()) {
+            throw new ApiException("Account cannot refresh tokens", 401);
+        }
+
+        storedToken.setRevoked(true);
+
+        accessTokenRepository.deleteByJtiAndUser_Id(
+                storedToken.getAccessTokenJti(),
+                user.getId()
+        );
+
+        return issueTokens(user);
     }
 }
