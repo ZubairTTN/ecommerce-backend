@@ -56,19 +56,20 @@ public class CustomerController {
         );
     }
 
-    @Operation(summary = "Add my address")
+    @Operation(summary = "Add or restore my address")
     @PostMapping("/addresses")
     public ResponseEntity<ApiResponseDTO> addAddress(
             @AuthenticationPrincipal CustomUserDetails userDetails,
             @Valid @RequestBody AddressDTO request
     ) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(
-                        customerService.addAddress(
-                                userDetails.getUserId(),
-                                request
-                        )
-                );
+        ApiResponseDTO response = customerService.addAddress(
+                userDetails.getUserId(),
+                request
+        );
+
+        return ResponseEntity
+                .status(response.getStatus())
+                .body(response);
     }
 
     @Operation(summary = "View my addresses")

@@ -102,15 +102,46 @@ public class CustomerServiceImpl implements CustomerService {
                 .orElseThrow(() ->
                         new ApiException("Customer profile not found", 404));
 
+        String addressLine = request.getAddressLine().strip();
+        String city = request.getCity().strip();
+        String state = request.getState().strip();
+        String country = request.getCountry().strip();
+        String zipCode = request.getZipCode().strip();
+
+        Address existingAddress = addressRepository
+                .findByUser_IdAndAddressLineAndCityAndStateAndCountryAndZipCode(
+                        userId,
+                        addressLine,
+                        city,
+                        state,
+                        country,
+                        zipCode
+                )
+                .orElse(null);
+
+        if (existingAddress != null) {
+
+            if (!existingAddress.isDeleted()) {
+                throw new ApiException("Address already exists", 409);
+            }
+
+            existingAddress.setDeleted(false);
+            existingAddress.setLabel(request.getLabel());
+
+            return new ApiResponseDTO(
+                    "Address restored successfully",
+                    200
+            );
+        }
+
         Address address = new Address();
 
-        address.setAddressLine(request.getAddressLine().strip());
-        address.setCity(request.getCity().strip());
-        address.setState(request.getState().strip());
-        address.setCountry(request.getCountry().strip());
-        address.setZipCode(request.getZipCode().strip());
+        address.setAddressLine(addressLine);
+        address.setCity(city);
+        address.setState(state);
+        address.setCountry(country);
+        address.setZipCode(zipCode);
         address.setLabel(request.getLabel());
-
         address.setUser(customer.getUser());
 
         addressRepository.save(address);

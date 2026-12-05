@@ -12,4 +12,14 @@ public interface AddressRepository extends JpaRepository<Address, UUID> {
             UUID addressId,
             UUID userId
     );
+
+    Optional<Address>
+    findByUser_IdAndAddressLineAndCityAndStateAndCountryAndZipCode(
+            UUID userId,
+            String addressLine,
+            String city,
+            String state,
+            String country,
+            String zipCode
+    );
 }
