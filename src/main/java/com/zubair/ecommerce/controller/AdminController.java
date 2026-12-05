@@ -1,14 +1,13 @@
 package com.zubair.ecommerce.controller;
 
-import com.zubair.ecommerce.dto.CustomerResponseDTO;
-import com.zubair.ecommerce.dto.SellerResponseDTO;
+import com.zubair.ecommerce.dto.*;
 import com.zubair.ecommerce.service.AdminService;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-import com.zubair.ecommerce.dto.ApiResponseDTO;
+import jakarta.validation.Valid;
 import java.util.UUID;
 
 
@@ -65,5 +64,84 @@ public class AdminController {
             @PathVariable UUID userId) {
 
         return ResponseEntity.ok(adminService.deactivateUser(userId));
+    }
+
+    @Operation(summary = "Create a category metadata field")
+    @PostMapping("/category/metadata-fields")
+    public ResponseEntity<ApiResponseDTO> addMetadataField(
+            @Valid @RequestBody MetadataFieldRequestDTO request
+    ) {
+        ApiResponseDTO response = adminService.addMetadataField(
+                request.getName()
+        );
+
+        return ResponseEntity
+                .status(response.getStatus())
+                .body(response);
+    }
+
+    @Operation(summary = "List category metadata fields")
+    @GetMapping("/category/metadata-fields")
+    public ResponseEntity<Page<MetadataFieldResponseDTO>> getMetadataFields(
+            @RequestParam(defaultValue = "0") int pageNumber,
+            @RequestParam(defaultValue = "10") int pageSize,
+            @RequestParam(required = false) String name,
+            @RequestParam(defaultValue = "name") String sort,
+            @RequestParam(defaultValue = "ASC") String order
+    ) {
+        return ResponseEntity.ok(
+                adminService.getMetadataFields(
+                        pageNumber,
+                        pageSize,
+                        name,
+                        sort,
+                        order
+                )
+        );
+    }
+
+    @Operation(summary = "Create a root or child category")
+    @PostMapping("/category")
+    public ResponseEntity<CategoryResponseDTO> addCategory(
+            @Valid @RequestBody CategoryRequestDTO request
+    ) {
+        CategoryResponseDTO response = adminService.addCategory(
+                request.getName(),
+                request.getParentId()
+        );
+
+        return ResponseEntity.status(201).body(response);
+    }
+
+    @Operation(summary = "List categories or direct child categories")
+    @GetMapping("/category")
+    public ResponseEntity<Page<CategoryResponseDTO>> getCategories(
+            @RequestParam(defaultValue = "0") int pageNumber,
+            @RequestParam(defaultValue = "10") int pageSize,
+            @RequestParam(required = false) String name,
+            @RequestParam(required = false) UUID parentId,
+            @RequestParam(defaultValue = "name") String sort,
+            @RequestParam(defaultValue = "ASC") String order
+    ) {
+        return ResponseEntity.ok(
+                adminService.getCategories(
+                        pageNumber,
+                        pageSize,
+                        name,
+                        parentId,
+                        sort,
+                        order
+                )
+        );
+    }
+
+    @Operation(summary = "View category details and hierarchy")
+    @GetMapping("/category/{categoryId}")
+    public ResponseEntity<CategoryDetailsResponseDTO> getCategory(
+            @PathVariable("categoryId") UUID categoryId
+    ) {
+        return ResponseEntity.ok(
+                adminService.getCategory(categoryId)
+        );
     }
 }

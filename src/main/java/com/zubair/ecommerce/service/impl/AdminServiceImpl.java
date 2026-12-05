@@ -1,14 +1,10 @@
 package com.zubair.ecommerce.service.impl;
 
-import com.zubair.ecommerce.dto.CustomerResponseDTO;
-import com.zubair.ecommerce.dto.SellerResponseDTO;
-import com.zubair.ecommerce.entity.Address;
-import com.zubair.ecommerce.entity.Customer;
-import com.zubair.ecommerce.entity.User;
+import com.zubair.ecommerce.dto.*;
+import com.zubair.ecommerce.entity.*;
 import com.zubair.ecommerce.enums.AddressType;
 import com.zubair.ecommerce.exception.ApiException;
-import com.zubair.ecommerce.repository.CustomerRepository;
-import com.zubair.ecommerce.repository.SellerRepository;
+import com.zubair.ecommerce.repository.*;
 import com.zubair.ecommerce.service.AdminService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -16,17 +12,10 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.zubair.ecommerce.dto.ApiResponseDTO;
-import com.zubair.ecommerce.entity.Seller;
 import com.zubair.ecommerce.enums.RoleEnums;
-import com.zubair.ecommerce.repository.AccessTokenRepository;
-import com.zubair.ecommerce.repository.ActivationTokenRepository;
-import com.zubair.ecommerce.repository.RefreshTokenRepository;
-import com.zubair.ecommerce.repository.UserRepository;
 import com.zubair.ecommerce.service.EmailService;
 
-import java.util.UUID;
-import java.util.Map;
+import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -48,6 +37,9 @@ public class AdminServiceImpl implements AdminService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final ActivationTokenRepository activationTokenRepository;
     private final EmailService emailService;
+    private final CategoryMetadataFieldRepository metadataFieldRepository;
+    private final CategoryRepository categoryRepository;
+    private final ProductRepository productRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -259,6 +251,237 @@ public class AdminServiceImpl implements AdminService {
                         ? "Account activated successfully"
                         : "Account deactivated successfully",
                 200
+        );
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDTO addMetadataField(String name) {
+
+        String normalizedName = name.strip();
+
+        if (metadataFieldRepository.existsByNameIgnoreCase(normalizedName)) {
+            throw new ApiException("Metadata field name already exists", 409);
+        }
+
+        CategoryMetadataField field = new CategoryMetadataField();
+        field.setName(normalizedName);
+
+        metadataFieldRepository.save(field);
+
+        return new ApiResponseDTO(
+                "Metadata field created successfully",
+                201
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<MetadataFieldResponseDTO> getMetadataFields(
+            int pageNumber,
+            int pageSize,
+            String name,
+            String sort,
+            String order
+    ) {
+        if (pageNumber < 0) {
+            throw new ApiException("Page number must not be negative", 400);
+        }
+
+        if (pageSize < 1 || pageSize > 100) {
+            throw new ApiException("Page size must be between 1 and 100", 400);
+        }
+
+        if (!"id".equals(sort) && !"name".equals(sort)) {
+            throw new ApiException("Sort field must be id or name", 400);
+        }
+
+        Sort.Direction direction;
+
+        try {
+            direction = Sort.Direction.fromString(order);
+        } catch (IllegalArgumentException exception) {
+            throw new ApiException("Order must be ASC or DESC", 400);
+        }
+
+        Sort sorting = Sort.by(direction, sort);
+
+        if (!"id".equals(sort)) {
+            sorting = sorting.and(Sort.by("id"));
+        }
+
+        PageRequest pageable = PageRequest.of(
+                pageNumber,
+                pageSize,
+                sorting
+        );
+
+        String searchName = name == null ? "" : name.strip();
+
+        return metadataFieldRepository
+                .findByNameContainingIgnoreCase(searchName, pageable)
+                .map(field -> new MetadataFieldResponseDTO(
+                        field.getId(),
+                        field.getName()
+                ));
+    }
+
+    @Override
+    @Transactional
+    public CategoryResponseDTO addCategory(String name, UUID parentId) {
+
+        String normalizedName = name.strip();
+
+        if (categoryRepository.existsByNameIgnoreCase(normalizedName)) {
+            throw new ApiException("Category name already exists", 409);
+        }
+
+        Category parent = null;
+
+        if (parentId != null) {
+            parent = categoryRepository.findById(parentId)
+                    .orElseThrow(() ->
+                            new ApiException("Parent category not found", 404));
+
+            if (productRepository
+                    .existsByCategory_IdAndIsDeletedFalse(parentId)) {
+                throw new ApiException(
+                        "Cannot add a child to a category containing products",
+                        400
+                );
+            }
+        }
+
+        Category category = new Category();
+        category.setName(normalizedName);
+        category.setParentCategory(parent);
+
+        Category savedCategory = categoryRepository.save(category);
+
+        return new CategoryResponseDTO(
+                savedCategory.getId(),
+                savedCategory.getName(),
+                parent == null ? null : parent.getId()
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<CategoryResponseDTO> getCategories(
+            int pageNumber,
+            int pageSize,
+            String name,
+            UUID parentId,
+            String sort,
+            String order
+    ) {
+        if (pageNumber < 0) {
+            throw new ApiException("Page number must not be negative", 400);
+        }
+
+        if (pageSize < 1 || pageSize > 100) {
+            throw new ApiException("Page size must be between 1 and 100", 400);
+        }
+
+        if (!"id".equals(sort) && !"name".equals(sort)) {
+            throw new ApiException("Sort field must be id or name", 400);
+        }
+
+        Sort.Direction direction;
+
+        try {
+            direction = Sort.Direction.fromString(order);
+        } catch (IllegalArgumentException exception) {
+            throw new ApiException("Order must be ASC or DESC", 400);
+        }
+
+        Sort sorting = Sort.by(direction, sort);
+
+        if (!"id".equals(sort)) {
+            sorting = sorting.and(Sort.by("id"));
+        }
+
+        PageRequest pageable = PageRequest.of(
+                pageNumber,
+                pageSize,
+                sorting
+        );
+
+        String searchName = name == null ? "" : name.strip();
+
+        Page<Category> categories;
+
+        if (parentId == null) {
+            categories = categoryRepository
+                    .findByNameContainingIgnoreCase(searchName, pageable);
+        } else {
+            if (!categoryRepository.existsById(parentId)) {
+                throw new ApiException("Parent category not found", 404);
+            }
+
+            categories = categoryRepository
+                    .findByParentCategory_IdAndNameContainingIgnoreCase(
+                            parentId,
+                            searchName,
+                            pageable
+                    );
+        }
+
+        return categories.map(category -> new CategoryResponseDTO(
+                category.getId(),
+                category.getName(),
+                category.getParentCategory() == null
+                        ? null
+                        : category.getParentCategory().getId()
+        ));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CategoryDetailsResponseDTO getCategory(UUID categoryId) {
+
+        Category category = categoryRepository.findById(categoryId)
+                .orElseThrow(() ->
+                        new ApiException("Category not found", 404));
+
+        List<CategoryResponseDTO> parentChain = new ArrayList<>();
+
+        Category parent = category.getParentCategory();
+
+        while (parent != null) {
+            parentChain.add(new CategoryResponseDTO(
+                    parent.getId(),
+                    parent.getName(),
+                    parent.getParentCategory() == null
+                            ? null
+                            : parent.getParentCategory().getId()
+            ));
+
+            parent = parent.getParentCategory();
+        }
+
+        Collections.reverse(parentChain);
+
+        List<CategoryResponseDTO> children = category.getSubCategories()
+                .stream()
+                .sorted(
+                        Comparator.comparing(
+                                Category::getName,
+                                String.CASE_INSENSITIVE_ORDER
+                        ).thenComparing(Category::getId)
+                )
+                .map(child -> new CategoryResponseDTO(
+                        child.getId(),
+                        child.getName(),
+                        category.getId()
+                ))
+                .toList();
+
+        return new CategoryDetailsResponseDTO(
+                category.getId(),
+                category.getName(),
+                parentChain,
+                children
         );
     }
 

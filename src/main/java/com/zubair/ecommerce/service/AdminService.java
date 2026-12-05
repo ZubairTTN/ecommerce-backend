@@ -1,10 +1,11 @@
 package com.zubair.ecommerce.service;
 
-import com.zubair.ecommerce.dto.CustomerResponseDTO;
-import com.zubair.ecommerce.dto.SellerResponseDTO;
+import com.zubair.ecommerce.dto.*;
 import org.springframework.data.domain.Page;
-import com.zubair.ecommerce.dto.ApiResponseDTO;
+
 import java.util.UUID;
+
+
 public interface AdminService {
 
     Page<CustomerResponseDTO> getAllCustomers(
@@ -24,6 +25,29 @@ public interface AdminService {
     ApiResponseDTO activateUser(UUID userId);
 
     ApiResponseDTO deactivateUser(UUID userId);
+
+    ApiResponseDTO addMetadataField(String name);
+
+    Page<MetadataFieldResponseDTO> getMetadataFields(
+            int pageNumber,
+            int pageSize,
+            String name,
+            String sort,
+            String order
+    );
+
+    CategoryResponseDTO addCategory(String name, UUID parentId);
+
+    Page<CategoryResponseDTO> getCategories(
+            int pageNumber,
+            int pageSize,
+            String name,
+            UUID parentId,
+            String sort,
+            String order
+    );
+
+    CategoryDetailsResponseDTO getCategory(UUID categoryId);
 
 
 }
