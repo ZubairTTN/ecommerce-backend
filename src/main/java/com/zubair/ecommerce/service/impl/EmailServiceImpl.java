@@ -131,5 +131,21 @@ public class EmailServiceImpl implements EmailService {
         mailSender.send(message);
     }
 
+    @Override
+    @Async
+    public void sendAccountDeactivationEmail(String toEmail) {
+        SimpleMailMessage message = new SimpleMailMessage();
+
+        message.setFrom(from);
+        message.setTo(toEmail);
+        message.setSubject("Your ecommerce account has been deactivated");
+        message.setText(
+                "An administrator has deactivated your account.\n\n"
+                        + "Please contact support if you need assistance."
+        );
+
+        mailSender.send(message);
+    }
+
 
 }

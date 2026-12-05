@@ -1,0 +1,14 @@
+package com.zubair.ecommerce.service;
+
+import com.zubair.ecommerce.dto.ApiResponseDTO;
+import org.springframework.core.io.Resource;
+import org.springframework.web.multipart.MultipartFile;
+
+import java.util.UUID;
+
+public interface ImageUploadService {
+
+    ApiResponseDTO uploadProfileImage(UUID userId, MultipartFile file);
+
+    Resource getProfileImage(UUID userId); /* Resource represents content that the controller can send back as a file response. */
+}

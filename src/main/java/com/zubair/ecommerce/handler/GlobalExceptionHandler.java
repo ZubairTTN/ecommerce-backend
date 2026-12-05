@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
 
 import org.springframework.security.core.AuthenticationException;
 import java.util.stream.Collectors;
@@ -59,5 +60,17 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(401)
                 .body(new ApiResponseDTO("Authentication failed", 401));
+    }
+
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponseDTO> handleUploadSizeExceeded(
+            MaxUploadSizeExceededException exception
+    ) {
+        return ResponseEntity.status(413)
+                .body(new ApiResponseDTO(
+                        "Upload exceeds the allowed size. "
+                                + "Each image must not exceed 5 MB.",
+                        413
+                ));
     }
 }

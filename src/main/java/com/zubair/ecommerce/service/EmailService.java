@@ -8,4 +8,5 @@ public interface EmailService {
     void sendAccountLockedEmail(String toEmail);
     void sendPasswordResetEmail(String toEmail, String token);
     void sendPasswordChangedEmail(String toEmail);
+    void sendAccountDeactivationEmail(String toEmail);
 }

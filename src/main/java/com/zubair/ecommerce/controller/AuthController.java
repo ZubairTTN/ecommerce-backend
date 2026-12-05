@@ -145,4 +145,18 @@ public class AuthController {
                 .status(response.getStatus())
                 .body(response);
     }
+
+    @Operation(summary = "Change my password")
+    @PutMapping("/change-password")
+    public ResponseEntity<ApiResponseDTO> changePassword(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @Valid @RequestBody ChangePasswordRequestDTO request
+    ) {
+        return ResponseEntity.ok(
+                authService.changePassword(
+                        userDetails.getUserId(),
+                        request
+                )
+        );
+    }
 }
