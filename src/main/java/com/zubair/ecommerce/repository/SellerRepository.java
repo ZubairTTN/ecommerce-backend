@@ -9,10 +9,19 @@ import java.util.UUID;
 
 public interface SellerRepository extends JpaRepository<Seller, UUID> {
     Optional<Seller> findByUserId(UUID userId);
+
     boolean existsByGstIgnoreCase(String gst);
+
     boolean existsByCompanyNameIgnoreCase(String companyName);
+
     Page<Seller>
     findByUser_EmailContainingIgnoreCaseAndIsDeletedFalseAndUser_IsDeletedFalse(
             String email,
             Pageable pageable);
+
+    boolean existsByCompanyNameIgnoreCaseAndIdNot(
+            String companyName,
+            UUID sellerId
+    );
+
 }

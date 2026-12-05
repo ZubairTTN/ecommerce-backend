@@ -47,6 +47,9 @@ import java.time.LocalDateTime;
 import java.util.Locale;
 import java.util.UUID;
 import com.zubair.ecommerce.dto.ResetPasswordRequestDTO;
+import com.zubair.ecommerce.dto.ChangePasswordRequestDTO;
+
+
 @Service
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
@@ -574,5 +577,56 @@ public class AuthServiceImpl implements AuthService {
         );
 
         return new ApiResponseDTO("Password reset instructions emailed.", 200);
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDTO changePassword(
+            UUID userId,
+            ChangePasswordRequestDTO request
+    ) {
+        if (!request.getNewPassword().equals(request.getConfirmPassword())) {
+            throw new ApiException("Passwords do not match", 400);
+        }
+
+        User user = userRepository.findById(userId)
+                .filter(account -> !account.isDeleted())
+                .orElseThrow(() ->
+                        new ApiException("Account not found", 404));
+
+        if (!passwordEncoder.matches(
+                request.getCurrentPassword(),
+                user.getHashedPassword()
+        )) {
+            throw new ApiException("Current password is incorrect", 400);
+        }
+
+        if (passwordEncoder.matches(
+                request.getNewPassword(),
+                user.getHashedPassword()
+        )) {
+            throw new ApiException(
+                    "New password must be different from the current password",
+                    400
+            );
+        }
+
+        user.setHashedPassword(
+                passwordEncoder.encode(request.getNewPassword())
+        );
+        user.setPasswordUpdateDate(LocalDateTime.now());
+
+        refreshTokenRepository.deleteByUser_Id(userId);
+        accessTokenRepository.deleteByUser_Id(userId);
+
+        passwordResetTokenRepository.findByUser_Id(userId)
+                .ifPresent(passwordResetTokenRepository::delete);
+
+        emailService.sendPasswordChangedEmail(user.getEmail());
+
+        return new ApiResponseDTO(
+                "Password changed successfully. Please log in again.",
+                200
+        );
     }
 }

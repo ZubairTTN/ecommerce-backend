@@ -13,4 +13,5 @@ public class CustomerResponseDTO {
     private String fullName;
     private String email;
     private boolean active;
+    private String contact;
 }

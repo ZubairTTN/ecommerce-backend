@@ -77,7 +77,8 @@ public class AdminServiceImpl implements AdminService {
                     user.getId(),
                     fullName(user),
                     user.getEmail(),
-                    user.isActive()
+                    user.isActive(),
+                    customer.getContact()
             );
         });
 
@@ -260,4 +261,6 @@ public class AdminServiceImpl implements AdminService {
                 200
         );
     }
+
+
 }

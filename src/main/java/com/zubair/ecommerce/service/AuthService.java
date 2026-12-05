@@ -22,4 +22,9 @@ public interface AuthService {
     ApiResponseDTO requestPasswordReset(String email);
     ApiResponseDTO resetPassword(ResetPasswordRequestDTO request);
 
+    ApiResponseDTO changePassword(
+            UUID userId,
+            ChangePasswordRequestDTO request
+    );
+
 }
