@@ -1,24 +1,20 @@
 package com.zubair.ecommerce.service.impl;
 
-import com.zubair.ecommerce.dto.SellerResponseDTO;
-import com.zubair.ecommerce.entity.Address;
-import com.zubair.ecommerce.entity.Seller;
-import com.zubair.ecommerce.entity.User;
+import com.zubair.ecommerce.dto.*;
+import com.zubair.ecommerce.entity.*;
 import com.zubair.ecommerce.enums.AddressType;
 import com.zubair.ecommerce.exception.ApiException;
+import com.zubair.ecommerce.repository.CategoryMetadataFieldValuesRepository;
+import com.zubair.ecommerce.repository.CategoryRepository;
 import com.zubair.ecommerce.repository.SellerRepository;
 import com.zubair.ecommerce.service.SellerService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.zubair.ecommerce.dto.UpdateSellerProfileRequestDTO;
-import com.zubair.ecommerce.dto.AddressDTO;
-import com.zubair.ecommerce.dto.ApiResponseDTO;
 import com.zubair.ecommerce.repository.AddressRepository;
 
-import java.util.List;
-
-import java.util.UUID;
+import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
@@ -28,6 +24,8 @@ public class SellerServiceImpl implements SellerService {
 
     private final SellerRepository sellerRepository;
     private final AddressRepository addressRepository;
+    private final CategoryRepository categoryRepository;
+    private final CategoryMetadataFieldValuesRepository metadataValuesRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -181,5 +179,107 @@ public class SellerServiceImpl implements SellerService {
                 "Office address updated successfully",
                 200
         );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CategoryDetailsResponseDTO> getCategories() {
+
+        List<Category> categories =
+                categoryRepository.findUndeletedLeafCategories();
+
+        List<CategoryDetailsResponseDTO> response = new ArrayList<>();
+
+        for (Category category : categories) {
+
+            response.add(toSellerCategoryDetails(category));
+        }
+
+        return response;
+    }
+
+    private CategoryDetailsResponseDTO toSellerCategoryDetails(
+            Category category
+    ) {
+
+        return new CategoryDetailsResponseDTO(
+                category.getId(),
+                category.getName(),
+                getParentChain(category),
+                List.of(),
+                getMetadataValues(category.getId())
+        );
+    }
+
+
+    private List<CategoryResponseDTO> getParentChain(Category category) {
+
+        List<CategoryResponseDTO> parentChain = new ArrayList<>();
+
+        Category parent = category.getParentCategory();
+
+        while (parent != null) {
+
+            UUID parentId = null;
+
+            if (parent.getParentCategory() != null) {
+                parentId = parent.getParentCategory().getId();
+            }
+
+            CategoryResponseDTO parentDTO = new CategoryResponseDTO(
+                    parent.getId(),
+                    parent.getName(),
+                    parentId
+            );
+
+            parentChain.add(parentDTO);
+
+            parent = parent.getParentCategory();
+        }
+
+        Collections.reverse(parentChain);
+
+        return parentChain;
+    }
+
+
+    private List<CategoryMetadataValuesResponseDTO> getMetadataValues(
+            UUID categoryId
+    ) {
+
+        List<CategoryMetadataFieldValues> records =
+                metadataValuesRepository.findAllByCategory_Id(
+                        categoryId,
+                        Sort.by("metadataField.name", "value", "id")
+                );
+
+        Map<UUID, CategoryMetadataValuesResponseDTO> grouped =
+                new LinkedHashMap<>();
+
+        for (CategoryMetadataFieldValues record : records) {
+
+            CategoryMetadataField field = record.getMetadataField();
+
+            UUID fieldId = field.getId();
+
+            if (!grouped.containsKey(fieldId)) {
+
+                CategoryMetadataValuesResponseDTO metadataDTO =
+                        new CategoryMetadataValuesResponseDTO(
+                                fieldId,
+                                field.getName(),
+                                new ArrayList<>()
+                        );
+
+                grouped.put(fieldId, metadataDTO);
+            }
+
+            CategoryMetadataValuesResponseDTO metadataDTO =
+                    grouped.get(fieldId);
+
+            metadataDTO.getValues().add(record.getValue());
+        }
+
+        return new ArrayList<>(grouped.values());
     }
 }

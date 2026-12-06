@@ -1,22 +1,17 @@
 package com.zubair.ecommerce.controller;
 
-import com.zubair.ecommerce.dto.SellerResponseDTO;
+import com.zubair.ecommerce.dto.*;
+import com.zubair.ecommerce.service.ProductService;
 import com.zubair.ecommerce.service.SellerService;
 import com.zubair.ecommerce.service.impl.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-import com.zubair.ecommerce.dto.UpdateSellerProfileRequestDTO;
+import org.springframework.web.bind.annotation.*;
 import jakarta.validation.Valid;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import com.zubair.ecommerce.dto.AddressDTO;
-import com.zubair.ecommerce.dto.ApiResponseDTO;
-import org.springframework.web.bind.annotation.PutMapping;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/seller")
@@ -24,6 +19,7 @@ import org.springframework.web.bind.annotation.PutMapping;
 public class SellerController {
 
     private final SellerService sellerService;
+    private final ProductService productService;
 
     @Operation(summary = "View my seller profile")
     @GetMapping("/profile")
@@ -62,6 +58,31 @@ public class SellerController {
                         request
                 )
         );
+    }
+
+    @Operation(summary = "List leaf categories with metadata for sellers")
+    @GetMapping("/categories")
+    public ResponseEntity<List<CategoryDetailsResponseDTO>> getCategories() {
+
+        return ResponseEntity.ok(
+                sellerService.getCategories()
+        );
+    }
+
+    @Operation(summary = "Create a product awaiting admin activation")
+    @PostMapping("/products")
+    public ResponseEntity<ApiResponseDTO> createProduct(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @Valid @RequestBody ProductRequestDTO request
+    ) {
+        ApiResponseDTO response = productService.createProduct(
+                userDetails.getUserId(),
+                request
+        );
+
+        return ResponseEntity
+                .status(response.getStatus())
+                .body(response);
     }
 
 

@@ -1,27 +1,16 @@
 package com.zubair.ecommerce.controller;
 
-import com.zubair.ecommerce.dto.CustomerResponseDTO;
+import com.zubair.ecommerce.dto.*;
 import com.zubair.ecommerce.service.CustomerService;
 import com.zubair.ecommerce.service.impl.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-import com.zubair.ecommerce.dto.UpdateCustomerProfileRequestDTO;
+import org.springframework.web.bind.annotation.*;
 import jakarta.validation.Valid;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import com.zubair.ecommerce.dto.AddressDTO;
-import com.zubair.ecommerce.dto.ApiResponseDTO;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.PostMapping;
-import com.zubair.ecommerce.dto.AddressResponseDTO;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.DeleteMapping;
+
 import java.util.UUID;
 import java.util.List;
 
@@ -109,6 +98,16 @@ public class CustomerController {
                         userDetails.getUserId(),
                         addressId
                 )
+        );
+    }
+
+    @Operation(summary = "Browse root categories or immediate children")
+    @GetMapping("/categories")
+    public ResponseEntity<List<CategoryResponseDTO>> getCategories(
+            @RequestParam(required = false) UUID categoryId
+    ) {
+        return ResponseEntity.ok(
+                customerService.getCategories(categoryId)
         );
     }
 }

@@ -1,9 +1,6 @@
 package com.zubair.ecommerce.service;
-import com.zubair.ecommerce.dto.UpdateCustomerProfileRequestDTO;
-import com.zubair.ecommerce.dto.CustomerResponseDTO;
-import com.zubair.ecommerce.dto.AddressDTO;
-import com.zubair.ecommerce.dto.ApiResponseDTO;
-import com.zubair.ecommerce.dto.AddressResponseDTO;
+import com.zubair.ecommerce.dto.*;
+
 import java.util.List;
 import java.util.UUID;
 
@@ -26,4 +23,6 @@ public interface CustomerService {
     );
 
     ApiResponseDTO deleteAddress(UUID userId, UUID addressId);
+
+    List<CategoryResponseDTO> getCategories(UUID categoryId);
 }

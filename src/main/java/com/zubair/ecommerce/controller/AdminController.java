@@ -5,9 +5,12 @@ import com.zubair.ecommerce.service.AdminService;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import jakarta.validation.Valid;
+
+import java.util.List;
 import java.util.UUID;
 
 
@@ -142,6 +145,72 @@ public class AdminController {
     ) {
         return ResponseEntity.ok(
                 adminService.getCategory(categoryId)
+        );
+    }
+
+    @Operation(summary = "Rename a category")
+    @PutMapping("/category/{categoryId}")
+    public ResponseEntity<CategoryResponseDTO> updateCategory(
+            @PathVariable("categoryId") UUID categoryId,
+            @Valid @RequestBody UpdateCategoryRequestDTO request
+    ) {
+        return ResponseEntity.ok(
+                adminService.updateCategory(
+                        categoryId,
+                        request.getName()
+                )
+        );
+    }
+
+    @Operation(summary = "Add allowed metadata values to a category")
+    @PostMapping("/category/{categoryId}/metadata-fields")
+    public ResponseEntity<ApiResponseDTO> addCategoryMetadataValues(
+            @PathVariable("categoryId") UUID categoryId,
+            @Valid @RequestBody CategoryMetadataValuesRequestDTO request
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(
+                        adminService.addCategoryMetadataValues(
+                                categoryId,
+                                request.getMetadataFieldId(),
+                                request.getValues()
+                        )
+                );
+    }
+
+    @Operation(summary = "View a category's allowed metadata values")
+    @GetMapping("/category/{categoryId}/metadata-fields")
+    public ResponseEntity<List<CategoryMetadataValuesResponseDTO>>
+    getCategoryMetadataValues(
+            @PathVariable("categoryId") UUID categoryId
+    ) {
+        return ResponseEntity.ok(
+                adminService.getCategoryMetadataValues(categoryId)
+        );
+    }
+
+    @Operation(summary = "Soft-delete a category")
+    @DeleteMapping("/category/{categoryId}")
+    public ResponseEntity<ApiResponseDTO> deleteCategory(
+            @PathVariable("categoryId") UUID categoryId
+    ) {
+        return ResponseEntity.ok(
+                adminService.deleteCategory(categoryId)
+        );
+    }
+
+    @Operation(summary = "Append allowed values to existing category metadata")
+    @PutMapping("/category/{categoryId}/metadata-fields")
+    public ResponseEntity<ApiResponseDTO> updateCategoryMetadataValues(
+            @PathVariable("categoryId") UUID categoryId,
+            @Valid @RequestBody CategoryMetadataValuesRequestDTO request
+    ) {
+        return ResponseEntity.ok(
+                adminService.updateCategoryMetadataValues(
+                        categoryId,
+                        request.getMetadataFieldId(),
+                        request.getValues()
+                )
         );
     }
 }

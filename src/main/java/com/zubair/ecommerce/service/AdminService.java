@@ -3,6 +3,7 @@ package com.zubair.ecommerce.service;
 import com.zubair.ecommerce.dto.*;
 import org.springframework.data.domain.Page;
 
+import java.util.List;
 import java.util.UUID;
 
 
@@ -48,6 +49,29 @@ public interface AdminService {
     );
 
     CategoryDetailsResponseDTO getCategory(UUID categoryId);
+
+    CategoryResponseDTO updateCategory(
+            UUID categoryId,
+            String name
+    );
+
+    ApiResponseDTO addCategoryMetadataValues(
+            UUID categoryId,
+            UUID metadataFieldId,
+            List<String> values
+    );
+
+    List<CategoryMetadataValuesResponseDTO> getCategoryMetadataValues(
+            UUID categoryId
+    );
+
+    ApiResponseDTO deleteCategory(UUID categoryId);
+
+    ApiResponseDTO updateCategoryMetadataValues(
+            UUID categoryId,
+            UUID metadataFieldId,
+            List<String> values
+    );
 
 
 }

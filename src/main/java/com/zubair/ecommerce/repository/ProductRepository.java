@@ -9,4 +9,12 @@ public interface ProductRepository
         extends JpaRepository<Product, UUID> {
 
     boolean existsByCategory_IdAndIsDeletedFalse(UUID categoryId);
+
+    /* checks whether a product already exists in the database with the same name, brand, category and seller, and has not been soft-deleted. */
+    boolean existsByNameIgnoreCaseAndBrandIgnoreCaseAndCategory_IdAndSeller_IdAndIsDeletedFalse(
+            String name,
+            String brand,
+            UUID categoryId,
+            UUID sellerId
+    );
 }

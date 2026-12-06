@@ -36,4 +36,7 @@ public class Category extends ApplicationAudit {
 
     @OneToMany(mappedBy = "category")
     private List<Product> productList = new ArrayList<>();
+
+    @Column(name = "is_deleted", nullable = false)
+    private boolean isDeleted = false;
 }

@@ -14,4 +14,6 @@ public class CategoryDetailsResponseDTO {
     private String name;
     private List<CategoryResponseDTO> parentChain;
     private List<CategoryResponseDTO> children;
+
+    private List<CategoryMetadataValuesResponseDTO> metadataFields;
 }

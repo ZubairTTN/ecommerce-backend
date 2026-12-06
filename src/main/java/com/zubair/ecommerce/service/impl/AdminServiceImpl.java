@@ -7,9 +7,12 @@ import com.zubair.ecommerce.exception.ApiException;
 import com.zubair.ecommerce.repository.*;
 import com.zubair.ecommerce.service.AdminService;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
+import java.util.LinkedHashMap;
+import java.util.List;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import com.zubair.ecommerce.enums.RoleEnums;
@@ -19,6 +22,7 @@ import java.util.*;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AdminServiceImpl implements AdminService {
@@ -40,6 +44,7 @@ public class AdminServiceImpl implements AdminService {
     private final CategoryMetadataFieldRepository metadataFieldRepository;
     private final CategoryRepository categoryRepository;
     private final ProductRepository productRepository;
+    private final CategoryMetadataFieldValuesRepository metadataValuesRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -332,16 +337,23 @@ public class AdminServiceImpl implements AdminService {
 
         String normalizedName = name.strip();
 
-        if (categoryRepository.existsByNameIgnoreCase(normalizedName)) {
+        if (categoryRepository.existsByNameIgnoreCaseAndIsDeletedFalse(normalizedName)) {
             throw new ApiException("Category name already exists", 409);
         }
 
         Category parent = null;
 
         if (parentId != null) {
-            parent = categoryRepository.findById(parentId)
+            parent = categoryRepository.findByIdAndIsDeletedFalse(parentId)
                     .orElseThrow(() ->
                             new ApiException("Parent category not found", 404));
+
+            if (!parent.getFieldValues().isEmpty()) {
+                throw new ApiException(
+                        "Cannot add a child to a category containing metadata values",
+                        400
+                );
+            }
 
             if (productRepository
                     .existsByCategory_IdAndIsDeletedFalse(parentId)) {
@@ -413,14 +425,14 @@ public class AdminServiceImpl implements AdminService {
 
         if (parentId == null) {
             categories = categoryRepository
-                    .findByNameContainingIgnoreCase(searchName, pageable);
+                    .findByNameContainingIgnoreCaseAndIsDeletedFalse(searchName, pageable);
         } else {
-            if (!categoryRepository.existsById(parentId)) {
+            if (!categoryRepository.existsByIdAndIsDeletedFalse(parentId)) {
                 throw new ApiException("Parent category not found", 404);
             }
 
             categories = categoryRepository
-                    .findByParentCategory_IdAndNameContainingIgnoreCase(
+                    .findByParentCategory_IdAndNameContainingIgnoreCaseAndIsDeletedFalse(
                             parentId,
                             searchName,
                             pageable
@@ -440,7 +452,7 @@ public class AdminServiceImpl implements AdminService {
     @Transactional(readOnly = true)
     public CategoryDetailsResponseDTO getCategory(UUID categoryId) {
 
-        Category category = categoryRepository.findById(categoryId)
+        Category category = categoryRepository.findByIdAndIsDeletedFalse(categoryId)
                 .orElseThrow(() ->
                         new ApiException("Category not found", 404));
 
@@ -464,6 +476,7 @@ public class AdminServiceImpl implements AdminService {
 
         List<CategoryResponseDTO> children = category.getSubCategories()
                 .stream()
+                .filter(child -> !child.isDeleted())
                 .sorted(
                         Comparator.comparing(
                                 Category::getName,
@@ -477,11 +490,242 @@ public class AdminServiceImpl implements AdminService {
                 ))
                 .toList();
 
+        List<CategoryMetadataValuesResponseDTO> metadataFields =
+                getCategoryMetadataValues(categoryId);
+
         return new CategoryDetailsResponseDTO(
                 category.getId(),
                 category.getName(),
                 parentChain,
-                children
+                children,
+                metadataFields
+        );
+    }
+
+    @Override
+    @Transactional
+    public CategoryResponseDTO updateCategory(
+            UUID categoryId,
+            String name
+    ) {
+        Category category = categoryRepository.findByIdAndIsDeletedFalse(categoryId)
+                .orElseThrow(() ->
+                        new ApiException("Category not found", 404));
+
+        String normalizedName = name.strip();
+
+        boolean nameAlreadyExists = categoryRepository
+                .existsByNameIgnoreCaseAndIdNotAndIsDeletedFalse(
+                        normalizedName,
+                        categoryId
+                );
+
+        if (nameAlreadyExists) {
+            throw new ApiException("Category name already exists", 409);
+        }
+
+        category.setName(normalizedName);
+
+        return new CategoryResponseDTO(
+                category.getId(),
+                category.getName(),
+                category.getParentCategory() == null
+                        ? null
+                        : category.getParentCategory().getId()
+        );
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDTO addCategoryMetadataValues(
+            UUID categoryId,
+            UUID metadataFieldId,
+            List<String> values
+    ) {
+        Category category = categoryRepository.findByIdAndIsDeletedFalse(categoryId)
+                .orElseThrow(() ->
+                        new ApiException("Category not found", 404));
+
+        /* Does any category have this categoryId as its parent’s ID? */
+        if (categoryRepository.existsByParentCategory_IdAndIsDeletedFalse(categoryId)) {
+            throw new ApiException(
+                    "Metadata values can only be assigned to leaf categories",
+                    400
+            );
+        }
+
+        CategoryMetadataField field = metadataFieldRepository
+                .findById(metadataFieldId)
+                .orElseThrow(() ->
+                        new ApiException("Metadata field not found", 404));
+
+        Set<String> requestValues = new HashSet<>();
+        List<CategoryMetadataFieldValues> records = new ArrayList<>();
+
+        for (String value : values) {
+            String normalizedValue = value.strip();
+
+            if (!requestValues.add(
+                    normalizedValue.toLowerCase(Locale.ROOT)
+            )) {
+                throw new ApiException(
+                        "Duplicate value in request: " + normalizedValue,
+                        400
+                );
+            }
+
+            boolean alreadyExists = metadataValuesRepository
+                    .existsByCategory_IdAndMetadataField_IdAndValueIgnoreCase(
+                            categoryId,
+                            metadataFieldId,
+                            normalizedValue
+                    );
+
+            if (alreadyExists) {
+                throw new ApiException(
+                        "Metadata value already exists: " + normalizedValue,
+                        409
+                );
+            }
+
+            CategoryMetadataFieldValues record =
+                    new CategoryMetadataFieldValues();
+
+            record.setCategory(category);
+            record.setMetadataField(field);
+            record.setValue(normalizedValue);
+
+            records.add(record);
+        }
+
+        metadataValuesRepository.saveAll(records);
+
+        return new ApiResponseDTO(
+                "Category metadata values added successfully",
+                201
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<CategoryMetadataValuesResponseDTO> getCategoryMetadataValues(
+            UUID categoryId
+    ) {
+        if (!categoryRepository.existsByIdAndIsDeletedFalse(categoryId)) {
+            throw new ApiException("Category not found", 404);
+        }
+
+        List<CategoryMetadataFieldValues> records = metadataValuesRepository
+                .findAllByCategory_Id(
+                        categoryId,
+                        Sort.by("metadataField.name", "value", "id")
+                );
+
+        log.info("Records: {}", records.stream()
+                .map(r -> r.getMetadataField().getName() + "=" + r.getValue())
+                .toList()
+        );
+
+        Map<UUID, CategoryMetadataValuesResponseDTO> grouped =
+                new LinkedHashMap<>();
+
+        for (CategoryMetadataFieldValues record : records) {
+
+            CategoryMetadataField field = record.getMetadataField();
+
+            UUID fieldId = field.getId();
+
+            if (!grouped.containsKey(fieldId)) {
+
+                CategoryMetadataValuesResponseDTO newResponse =
+                        new CategoryMetadataValuesResponseDTO(
+                                fieldId,
+                                field.getName(),
+                                new ArrayList<>()
+                        );
+
+                grouped.put(fieldId, newResponse);
+            }
+
+            CategoryMetadataValuesResponseDTO response =
+                    grouped.get(fieldId);
+
+            response.getValues().add(record.getValue());
+        }
+
+        return new ArrayList<>(grouped.values());
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDTO deleteCategory(UUID categoryId) {
+
+        Category category = categoryRepository
+                .findByIdAndIsDeletedFalse(categoryId)
+                .orElseThrow(() ->
+                        new ApiException("Category not found", 404));
+
+        if (categoryRepository
+                .existsByParentCategory_IdAndIsDeletedFalse(categoryId)) {
+            throw new ApiException(
+                    "Cannot delete a category containing child categories",
+                    400
+            );
+        }
+
+        if (productRepository
+                .existsByCategory_IdAndIsDeletedFalse(categoryId)) {
+            throw new ApiException(
+                    "Cannot delete a category containing undeleted products",
+                    400
+            );
+        }
+
+        category.setDeleted(true);
+
+        return new ApiResponseDTO(
+                "Category deleted successfully",
+                200
+        );
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDTO updateCategoryMetadataValues(
+            UUID categoryId,
+            UUID metadataFieldId,
+            List<String> values
+    ) {
+        if (!categoryRepository.existsByIdAndIsDeletedFalse(categoryId)) {
+            throw new ApiException("Category not found", 404);
+        }
+
+        if (!metadataFieldRepository.existsById(metadataFieldId)) {
+            throw new ApiException("Metadata field not found", 404);
+        }
+
+        boolean associated = metadataValuesRepository
+                .existsByCategory_IdAndMetadataField_Id(
+                        categoryId,
+                        metadataFieldId
+                );
+
+        if (!associated) {
+            throw new ApiException(
+                    "Metadata field is not associated with this category",
+                    400
+            );
+        }
+
+        addCategoryMetadataValues(
+                categoryId,
+                metadataFieldId,
+                values
+        );
+
+        return new ApiResponseDTO(
+                "Category metadata values updated successfully",
+                200
         );
     }
 
