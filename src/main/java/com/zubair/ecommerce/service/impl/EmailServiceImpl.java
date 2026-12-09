@@ -177,5 +177,30 @@ public class EmailServiceImpl implements EmailService {
         mailSender.send(message);
     }
 
+    @Override
+    @Async
+    public void sendProductStatusChangedEmail(
+            String sellerEmail,
+            java.util.UUID productId,
+            String productName,
+            boolean active
+    ) {
+        String status = active ? "activated" : "deactivated";
+
+        SimpleMailMessage message = new SimpleMailMessage();
+
+        message.setFrom(from);
+        message.setTo(sellerEmail);
+        message.setSubject("Your product has been " + status);
+
+        message.setText(
+                "An administrator has " + status + " your product.\n\n"
+                        + "Product ID: " + productId + "\n"
+                        + "Product name: " + productName
+        );
+
+        mailSender.send(message);
+    }
+
 
 }

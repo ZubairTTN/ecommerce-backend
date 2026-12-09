@@ -4,6 +4,7 @@ import com.zubair.ecommerce.filter.JwtAuthenticationFilter;
 import com.zubair.ecommerce.repository.AccessTokenRepository;
 import com.zubair.ecommerce.service.impl.CustomUserDetailsServiceImpl;
 import com.zubair.ecommerce.util.JwtUtil;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -69,6 +70,7 @@ public class SecurityConfig {
                         })
                 )
                 .authorizeHttpRequests(authorize -> authorize
+                        .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/auth/register/customer",

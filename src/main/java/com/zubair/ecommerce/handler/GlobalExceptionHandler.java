@@ -5,6 +5,7 @@ import com.zubair.ecommerce.dto.ApiResponseDTO;
 import com.zubair.ecommerce.exception.ApiException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -71,6 +72,23 @@ public class GlobalExceptionHandler {
                         "Upload exceeds the allowed size. "
                                 + "Each image must not exceed 5 MB.",
                         413
+                ));
+    }
+
+    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ApiResponseDTO> handleUnsupportedMediaType(
+            HttpMediaTypeNotSupportedException exception
+    ) {
+        String contentType = exception.getContentType() == null
+                ? "not specified"
+                : exception.getContentType().toString();
+
+        return ResponseEntity.status(415)
+                .body(new ApiResponseDTO(
+                        "Unsupported Content-Type: " + contentType
+                                + ". Supported types: "
+                                + exception.getSupportedMediaTypes(),
+                        415
                 ));
     }
 }

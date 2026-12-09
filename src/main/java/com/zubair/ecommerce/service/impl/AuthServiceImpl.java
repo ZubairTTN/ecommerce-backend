@@ -558,7 +558,7 @@ public class AuthServiceImpl implements AuthService {
 
         PasswordResetToken resetToken = passwordResetTokenRepository
                 .findByUser_Id(user.getId())
-                .orElseGet(PasswordResetToken::new);
+                .orElseGet(PasswordResetToken::new); /* Constructor Method Reference */
 
         resetToken.setUser(user);
         resetToken.setToken(UUID.randomUUID().toString());

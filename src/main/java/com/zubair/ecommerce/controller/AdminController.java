@@ -2,6 +2,7 @@ package com.zubair.ecommerce.controller;
 
 import com.zubair.ecommerce.dto.*;
 import com.zubair.ecommerce.service.AdminService;
+import com.zubair.ecommerce.service.ProductService;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
@@ -20,6 +21,7 @@ import java.util.UUID;
 public class AdminController {
 
     private final AdminService adminService;
+    private final ProductService productService;
 
     @Operation(summary = "List customer accounts")
     @GetMapping("/customers")
@@ -211,6 +213,26 @@ public class AdminController {
                         request.getMetadataFieldId(),
                         request.getValues()
                 )
+        );
+    }
+
+    @Operation(summary = "Activate a product")
+    @PutMapping("/products/{productId}/activate")
+    public ResponseEntity<ApiResponseDTO> activateProduct(
+            @PathVariable("productId") UUID productId
+    ) {
+        return ResponseEntity.ok(
+                productService.activateProduct(productId)
+        );
+    }
+
+    @Operation(summary = "Deactivate a product")
+    @PutMapping("/products/{productId}/deactivate")
+    public ResponseEntity<ApiResponseDTO> deactivateProduct(
+            @PathVariable("productId") UUID productId
+    ) {
+        return ResponseEntity.ok(
+                productService.deactivateProduct(productId)
         );
     }
 }

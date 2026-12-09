@@ -16,4 +16,11 @@ public interface EmailService {
             String brand,
             String sellerEmail
     );
+
+    void sendProductStatusChangedEmail(
+            String sellerEmail,
+            java.util.UUID productId,
+            String productName,
+            boolean active
+    );
 }

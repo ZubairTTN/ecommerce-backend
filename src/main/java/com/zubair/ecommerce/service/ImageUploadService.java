@@ -11,4 +11,13 @@ public interface ImageUploadService {
     ApiResponseDTO uploadProfileImage(UUID userId, MultipartFile file);
 
     Resource getProfileImage(UUID userId); /* Resource represents content that the controller can send back as a file response. */
+
+    String storeVariationImage(
+            UUID productId,
+            UUID variationId,
+            MultipartFile file,
+            boolean primary
+    );
+
+    void deleteVariationImages(UUID productId, UUID variationId);
 }
