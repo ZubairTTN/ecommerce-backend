@@ -3,6 +3,7 @@ package com.zubair.ecommerce.handler;
 
 import com.zubair.ecommerce.dto.ApiResponseDTO;
 import com.zubair.ecommerce.exception.ApiException;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -10,10 +11,14 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import jakarta.servlet.http.HttpServletRequest;
+import org.springframework.web.multipart.MultipartHttpServletRequest;
+
 
 import org.springframework.security.core.AuthenticationException;
 import java.util.stream.Collectors;
 
+@Slf4j
 @RestControllerAdvice /* Provides centralized exception handling with response-body serialization. Serialization: Java Object → JSON, Deserialization: JSON → Java Object*/
 public class GlobalExceptionHandler {
 
@@ -77,8 +82,63 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
     public ResponseEntity<ApiResponseDTO> handleUnsupportedMediaType(
-            HttpMediaTypeNotSupportedException exception
+            HttpMediaTypeNotSupportedException exception,
+            HttpServletRequest request
     ) {
+        log.warn(
+                "HTTP 415: method={}, path={}, requestContentType={}, "
+                        + "rejectedContentType={}, supportedTypes={}, "
+                        + "contentLength={}, dispatcherType={}",
+                request.getMethod(),
+                request.getRequestURI(),
+                request.getContentType(),
+                exception.getContentType(),
+                exception.getSupportedMediaTypes(),
+                request.getContentLengthLong(),
+                request.getDispatcherType()
+        );
+
+        log.debug(
+                "Request multipart wrapper detected: {}",
+                request instanceof MultipartHttpServletRequest
+        );
+
+        if (request instanceof MultipartHttpServletRequest multipart) {
+            try {
+                log.debug(
+                        "Variation JSON part content type: {}",
+                        multipart.getMultipartContentType("data")
+                );
+
+                multipart.getMultiFileMap().forEach((partName, files) -> {
+                    log.debug(
+                            "Multipart file part: name={}, fileCount={}",
+                            partName,
+                            files.size()
+                    );
+
+                    files.forEach(file ->
+                            log.debug(
+                                    "Multipart file details: partName={}, "
+                                            + "contentType={}, sizeBytes={}, empty={}",
+                                    partName,
+                                    file.getContentType(),
+                                    file.getSize(),
+                                    file.isEmpty()
+                            )
+                    );
+                });
+
+            } catch (RuntimeException inspectionFailure) {
+                log.debug(
+                        "Could not inspect multipart request metadata",
+                        inspectionFailure
+                );
+            }
+        }
+
+        log.debug("Unsupported media type stack trace", exception);
+
         String contentType = exception.getContentType() == null
                 ? "not specified"
                 : exception.getContentType().toString();

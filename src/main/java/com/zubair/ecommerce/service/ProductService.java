@@ -1,6 +1,7 @@
 package com.zubair.ecommerce.service;
 
 import com.zubair.ecommerce.dto.*;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.web.multipart.MultipartFile;
 
@@ -51,4 +52,33 @@ public interface ProductService {
             String sort,
             String order
     );
+
+    ApiResponseDTO deleteProduct(UUID userId, UUID productId);
+    ApiResponseDTO updateProduct(
+            UUID userId,
+            UUID productId,
+            UpdateProductRequestDTO request
+    );
+
+    ApiResponseDTO updateVariation(
+            UUID userId,
+            UUID productId,
+            UUID variationId,
+            UpdateProductVariationRequestDTO request
+    );
+
+    ApiResponseDTO replaceVariationPrimaryImage(
+            UUID userId,
+            UUID productId,
+            UUID variationId,
+            MultipartFile primaryImage
+    );
+
+    Resource getVariationPrimaryImage(
+            UUID userId,
+            UUID productId,
+            UUID variationId
+    );
+
+    AdminProductResponseDTO getProductForAdmin(UUID productId);
 }

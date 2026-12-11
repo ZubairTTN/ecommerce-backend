@@ -621,9 +621,10 @@ public class AdminServiceImpl implements AdminService {
                         Sort.by("metadataField.name", "value", "id")
                 );
 
-        log.info("Records: {}", records.stream()
-                .map(r -> r.getMetadataField().getName() + "=" + r.getValue())
-                .toList()
+        log.debug(
+                "Loaded category metadata: categoryId={}, valueCount={}",
+                categoryId,
+                records.size()
         );
 
         Map<UUID, CategoryMetadataValuesResponseDTO> grouped =

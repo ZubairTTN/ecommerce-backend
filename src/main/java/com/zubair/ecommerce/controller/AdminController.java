@@ -235,4 +235,14 @@ public class AdminController {
                 productService.deactivateProduct(productId)
         );
     }
+
+    @Operation(summary = "View product details as admin")
+    @GetMapping("/products/{productId}")
+    public ResponseEntity<AdminProductResponseDTO> getProduct(
+            @PathVariable("productId") UUID productId
+    ) {
+        return ResponseEntity.ok(
+                productService.getProductForAdmin(productId)
+        );
+    }
 }

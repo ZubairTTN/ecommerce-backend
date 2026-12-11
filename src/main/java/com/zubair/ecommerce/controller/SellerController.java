@@ -6,7 +6,9 @@ import com.zubair.ecommerce.service.SellerService;
 import com.zubair.ecommerce.service.impl.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
+import org.springframework.http.CacheControl;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -189,6 +191,96 @@ public class SellerController {
                         order
                 )
         );
+    }
+
+    @Operation(summary = "Delete my product")
+    @DeleteMapping("/products/{productId}")
+    public ResponseEntity<ApiResponseDTO> deleteProduct(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable("productId") UUID productId
+    ) {
+        return ResponseEntity.ok(
+                productService.deleteProduct(
+                        userDetails.getUserId(),
+                        productId
+                )
+        );
+    }
+
+    @Operation(summary = "Update my product")
+    @PatchMapping("/products/{productId}")
+    public ResponseEntity<ApiResponseDTO> updateProduct(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable("productId") UUID productId,
+            @Valid @RequestBody UpdateProductRequestDTO request
+    ) {
+        return ResponseEntity.ok(
+                productService.updateProduct(
+                        userDetails.getUserId(),
+                        productId,
+                        request
+                )
+        );
+    }
+
+    @Operation(summary = "Update my product variation")
+    @PatchMapping("/products/{productId}/variations/{variationId}")
+    public ResponseEntity<ApiResponseDTO> updateVariation(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable("productId") UUID productId,
+            @PathVariable("variationId") UUID variationId,
+            @Valid @RequestBody UpdateProductVariationRequestDTO request
+    ) {
+        return ResponseEntity.ok(
+                productService.updateVariation(
+                        userDetails.getUserId(),
+                        productId,
+                        variationId,
+                        request
+                )
+        );
+    }
+
+    @Operation(summary = "Replace my variation's primary image")
+    @PatchMapping(
+            value = "/products/{productId}/variations/{variationId}/primary-image",
+            consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    )
+    public ResponseEntity<ApiResponseDTO> replaceVariationPrimaryImage(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable("productId") UUID productId,
+            @PathVariable("variationId") UUID variationId,
+            @RequestPart("primaryImage") MultipartFile primaryImage
+    ) {
+        return ResponseEntity.ok(
+                productService.replaceVariationPrimaryImage(
+                        userDetails.getUserId(),
+                        productId,
+                        variationId,
+                        primaryImage
+                )
+        );
+    }
+
+    @Operation(summary = "View my variation's primary image")
+    @GetMapping(
+            "/products/{productId}/variations/{variationId}/primary-image"
+    )
+    public ResponseEntity<Resource> getVariationPrimaryImage(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable("productId") UUID productId,
+            @PathVariable("variationId") UUID variationId
+    ) {
+        Resource image = productService.getVariationPrimaryImage(
+                userDetails.getUserId(),
+                productId,
+                variationId
+        );
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .cacheControl(CacheControl.noStore())
+                .body(image);
     }
 
 

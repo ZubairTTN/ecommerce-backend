@@ -20,4 +20,17 @@ public interface ImageUploadService {
     );
 
     void deleteVariationImages(UUID productId, UUID variationId);
+
+    void deleteVariationImage(
+            UUID productId,
+            UUID variationId,
+            String filename
+    );
+
+    Resource getVariationImage(
+            UUID productId,
+            UUID variationId,
+            String filename
+    );
+
 }

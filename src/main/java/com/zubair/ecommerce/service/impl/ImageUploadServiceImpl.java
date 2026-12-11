@@ -201,9 +201,10 @@ public class ImageUploadServiceImpl implements ImageUploadService {
                 .resolve("variations")
                 .resolve(variationId.toString());
 
-        String filename = primary
-                ? variationId + ".png"
-                : variationId + "-" + UUID.randomUUID() + ".png";
+        String filename = variationId
+                + (primary ? "-primary-" : "-secondary-")
+                + UUID.randomUUID()
+                + ".png";
 
         Path destination = variationDirectory.resolve(filename);
 
@@ -282,5 +283,71 @@ public class ImageUploadServiceImpl implements ImageUploadService {
                     500
             );
         }
+    }
+
+    @Override
+    public void deleteVariationImage(
+            UUID productId,
+            UUID variationId,
+            String filename
+    ) {
+        if (filename == null || filename.isBlank()) {
+            return;
+        }
+
+        Path directory = productDirectory
+                .resolve(productId.toString())
+                .resolve("variations")
+                .resolve(variationId.toString())
+                .toAbsolutePath()
+                .normalize();
+
+        Path imagePath = directory
+                .resolve(filename)
+                .normalize();
+
+        if (!directory.equals(imagePath.getParent())) {
+            throw new ApiException("Invalid image filename", 400);
+        }
+
+        try {
+            Files.deleteIfExists(imagePath);
+        } catch (IOException exception) {
+            throw new ApiException(
+                    "Could not delete variation image",
+                    500
+            );
+        }
+    }
+
+    @Override
+    public Resource getVariationImage(
+            UUID productId,
+            UUID variationId,
+            String filename
+    ) {
+        if (filename == null || filename.isBlank()) {
+            throw new ApiException("Variation image not found", 404);
+        }
+
+        Path directory = productDirectory
+                .resolve(productId.toString())
+                .resolve("variations")
+                .resolve(variationId.toString())
+                .toAbsolutePath()
+                .normalize();
+
+        Path imagePath = directory.resolve(filename).normalize();
+
+        if (!directory.equals(imagePath.getParent())) {
+            throw new ApiException("Invalid image filename", 400);
+        }
+
+        if (!Files.isRegularFile(imagePath)
+                || !Files.isReadable(imagePath)) {
+            throw new ApiException("Variation image not found", 404);
+        }
+
+        return new FileSystemResource(imagePath);
     }
 }

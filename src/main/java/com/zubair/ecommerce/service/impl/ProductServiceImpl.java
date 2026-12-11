@@ -1,21 +1,18 @@
 package com.zubair.ecommerce.service.impl;
 
-import com.zubair.ecommerce.dto.ApiResponseDTO;
-import com.zubair.ecommerce.dto.ProductRequestDTO;
-import com.zubair.ecommerce.dto.ProductVariationResponseDTO;
+import com.zubair.ecommerce.dto.*;
 import com.zubair.ecommerce.entity.*;
+import com.zubair.ecommerce.service.MessageService;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import java.util.Set;
 import com.zubair.ecommerce.exception.ApiException;
 import com.zubair.ecommerce.repository.*;
-import com.zubair.ecommerce.dto.CategoryResponseDTO;
-import com.zubair.ecommerce.dto.ProductResponseDTO;
 import com.zubair.ecommerce.service.EmailService;
 import com.zubair.ecommerce.service.ImageUploadService;
 import com.zubair.ecommerce.service.ProductService;
-import com.zubair.ecommerce.dto.ProductVariationRequestDTO;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -45,6 +42,7 @@ public class ProductServiceImpl implements ProductService {
     private final CategoryMetadataFieldRepository metadataFieldRepository;
     private final CategoryMetadataFieldValuesRepository metadataValuesRepository;
     private final ImageUploadService imageUploadService;
+    private final MessageService messageService;
 
     @Override
     @Transactional
@@ -151,7 +149,10 @@ public class ProductServiceImpl implements ProductService {
         Product product = productRepository
                 .findByIdAndIsDeletedFalse(productId)
                 .orElseThrow(() ->
-                        new ApiException("Product not found", 404));
+                        new ApiException(
+                                messageService.get("product.not-found"),
+                                404
+                        ));
 
         boolean currentlyActive = Boolean.TRUE.equals(
                 product.getIsActive()
@@ -159,9 +160,11 @@ public class ProductServiceImpl implements ProductService {
 
         if (currentlyActive == active) {
             throw new ApiException(
-                    active
-                            ? "Product is already active"
-                            : "Product is already inactive",
+                    messageService.get(
+                            active
+                                    ? "product.already-active"
+                                    : "product.already-inactive"
+                    ),
                     400
             );
         }
@@ -176,9 +179,11 @@ public class ProductServiceImpl implements ProductService {
         );
 
         return new ApiResponseDTO(
-                active
-                        ? "Product activated successfully"
-                        : "Product deactivated successfully",
+                messageService.get(
+                        active
+                                ? "product.activated"
+                                : "product.deactivated"
+                ),
                 200
         );
     }
@@ -227,6 +232,12 @@ public class ProductServiceImpl implements ProductService {
                     );
 
             if (!allowed) {
+                log.warn(
+                        "Variation metadata rejected: productId={}, categoryId={}, fieldId={}",
+                        product.getId(),
+                        product.getCategory().getId(),
+                        field.getId()
+                );
                 throw new ApiException(
                         "Value '" + normalizedValue
                                 + "' is not allowed for field '"
@@ -274,6 +285,11 @@ public class ProductServiceImpl implements ProductService {
             MultipartFile primaryImage,
             List<MultipartFile> secondaryImages
     ) {
+        log.info(
+                "Variation creation requested: userId={}, productId={}",
+                userId,
+                productId
+        );
         Product product = productRepository
                 .findUndeletedByIdForUpdate(productId)
                 .orElseThrow(() ->
@@ -315,6 +331,12 @@ public class ProductServiceImpl implements ProductService {
                 request.getMetadata()
         );
 
+        log.debug(
+                "Variation metadata validated: productId={}, fieldCount={}",
+                productId,
+                metadata.size()
+        );
+
         ProductVariations variation = new ProductVariations();
 
         variation.setProduct(product);
@@ -327,6 +349,12 @@ public class ProductServiceImpl implements ProductService {
 
         UUID variationId = variation.getId();
 
+        log.debug(
+                "Variation persisted in current transaction: productId={}, variationId={}",
+                productId,
+                variationId
+        );
+
         registerVariationImageCleanup(productId, variationId);
 
         String primaryFilename = imageUploadService.storeVariationImage(
@@ -338,6 +366,12 @@ public class ProductServiceImpl implements ProductService {
 
         variation.setPrimaryImageName(primaryFilename);
 
+        log.debug(
+                "Primary image stored: productId={}, variationId={}",
+                productId,
+                variationId
+        );
+
         if (secondaryImages != null) {
             for (MultipartFile image : secondaryImages) {
                 imageUploadService.storeVariationImage(
@@ -348,8 +382,19 @@ public class ProductServiceImpl implements ProductService {
                 );
             }
         }
+        log.debug(
+                "Variation images stored: variationId={}, secondaryImageCount={}",
+                variationId,
+                secondaryImages == null ? 0 : secondaryImages.size()
+        );
 
         variationsRepository.flush();
+
+        log.info(
+                "Variation prepared for commit: productId={}, variationId={}",
+                productId,
+                variationId
+        );
 
         return new ApiResponseDTO(
                 "Product variation created successfully",
@@ -367,15 +412,41 @@ public class ProductServiceImpl implements ProductService {
                     @Override
                     public void afterCompletion(int status) {
 
-                        if (status != STATUS_ROLLED_BACK) {
+                        if (status == STATUS_COMMITTED) {
+                            log.info(
+                                    "Variation creation committed: productId={}, variationId={}",
+                                    productId,
+                                    variationId
+                            );
                             return;
                         }
+
+                        if (status != STATUS_ROLLED_BACK) {
+                            log.warn(
+                                    "Variation transaction outcome unknown: productId={}, variationId={}",
+                                    productId,
+                                    variationId
+                            );
+                            return;
+                        }
+
+                        log.warn(
+                                "Variation creation rolled back; cleaning images: productId={}, variationId={}",
+                                productId,
+                                variationId
+                        );
 
                         try {
                             imageUploadService.deleteVariationImages(
                                     productId,
                                     variationId
                             );
+
+                            log.debug(
+                                    "Rolled-back variation images cleaned: variationId={}",
+                                    variationId
+                            );
+
                         } catch (RuntimeException exception) {
                             log.error(
                                     "Could not clean up files for variation {}",
@@ -569,6 +640,392 @@ public class ProductServiceImpl implements ProductService {
                 .map(variation ->
                         toVariationResponse(variation, productResponse));
     }
+
+    @Override
+    @Transactional
+    public ApiResponseDTO deleteProduct(
+            UUID userId,
+            UUID productId
+    ) {
+        log.info(
+                "Product deletion requested: userId={}, productId={}",
+                userId,
+                productId
+        );
+
+        Product product = getOwnedProduct(userId, productId);
+
+        product.setIsDeleted(true);
+        product.setIsActive(false);
+
+        log.debug(
+                "Product marked for soft deletion: productId={}",
+                productId
+        );
+
+        return new ApiResponseDTO(
+                messageService.get("product.deleted"),
+                200
+        );
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDTO updateProduct(
+            UUID userId,
+            UUID productId,
+            UpdateProductRequestDTO request
+    ) {
+        log.info(
+                "Product update requested: userId={}, productId={}",
+                userId,
+                productId
+        );
+
+        Product product = getOwnedProduct(userId, productId);
+
+        boolean noUpdatesProvided =
+                request.getName() == null
+                        && request.getDescription() == null
+                        && request.getCancellable() == null
+                        && request.getReturnable() == null;
+
+        if (noUpdatesProvided) {
+            throw new ApiException(
+                    messageService.get("product.update-empty"),
+                    400
+            );
+        }
+
+        if (request.getName() != null) {
+            String updatedName = request.getName().trim();
+
+            boolean duplicateExists = productRepository
+                    .existsByNameIgnoreCaseAndBrandIgnoreCaseAndCategory_IdAndSeller_IdAndIdNotAndIsDeletedFalse(
+                            updatedName,
+                            product.getBrand(),
+                            product.getCategory().getId(),
+                            product.getSeller().getId(),
+                            product.getId()
+                    );
+
+            if (duplicateExists) {
+                throw new ApiException(
+                        messageService.get("product.duplicate"),
+                        409
+                );
+            }
+
+            product.setName(updatedName);
+        }
+
+        if (request.getDescription() != null) {
+            product.setDesc(request.getDescription().trim());
+        }
+
+        if (request.getCancellable() != null) {
+            product.setIsCancellable(request.getCancellable());
+        }
+
+        if (request.getReturnable() != null) {
+            product.setIsReturnable(request.getReturnable());
+        }
+
+        log.debug(
+                "Product changes prepared: productId={}",
+                productId
+        );
+
+        return new ApiResponseDTO(
+                messageService.get("product.updated"),
+                200
+        );
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDTO updateVariation(
+            UUID userId,
+            UUID productId,
+            UUID variationId,
+            UpdateProductVariationRequestDTO request
+    ) {
+        log.info(
+                "Variation update requested: userId={}, productId={}, variationId={}",
+                userId,
+                productId,
+                variationId
+        );
+
+        Product product = getOwnedProduct(userId, productId);
+
+        if (!Boolean.TRUE.equals(product.getIsActive())) {
+            throw new ApiException(
+                    messageService.get("product.must-be-active"),
+                    400
+            );
+        }
+
+        ProductVariations variation = variationsRepository
+                .findByIdAndProduct_Id(variationId, productId)
+                .orElseThrow(() ->
+                        new ApiException(
+                                messageService.get("variation.not-found"),
+                                404
+                        ));
+
+        boolean noUpdatesProvided =
+                request.getQuantityAvailable() == null
+                        && request.getPrice() == null
+                        && request.getMetadata() == null
+                        && request.getActive() == null;
+
+        if (noUpdatesProvided) {
+            throw new ApiException(
+                    messageService.get("product.update-empty"),
+                    400
+            );
+        }
+
+        if (request.getMetadata() != null) {
+            Map<String, String> validatedMetadata =
+                    validateVariationMetadata(
+                            product,
+                            request.getMetadata()
+                    );
+
+            variation.setMetadata(validatedMetadata);
+        }
+
+        if (request.getQuantityAvailable() != null) {
+            variation.setQuantityAvailable(
+                    request.getQuantityAvailable()
+            );
+        }
+
+        if (request.getPrice() != null) {
+            variation.setPrice(request.getPrice());
+        }
+
+        if (request.getActive() != null) {
+            variation.setIsActive(request.getActive());
+        }
+
+        log.debug(
+                "Variation changes prepared: productId={}, variationId={}",
+                productId,
+                variationId
+        );
+
+        return new ApiResponseDTO(
+                messageService.get("variation.updated"),
+                200
+        );
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDTO replaceVariationPrimaryImage(
+            UUID userId,
+            UUID productId,
+            UUID variationId,
+            MultipartFile primaryImage
+    ) {
+        log.info(
+                "Primary image replacement requested: userId={}, productId={}, variationId={}",
+                userId,
+                productId,
+                variationId
+        );
+
+        Product product = productRepository
+                .findUndeletedByIdForUpdate(productId)
+                .orElseThrow(() ->
+                        new ApiException(
+                                messageService.get("product.not-found"),
+                                404
+                        ));
+
+        if (!product.getSeller().getUser().getId().equals(userId)) {
+            throw new ApiException(
+                    "You can only update your own products",
+                    403
+            );
+        }
+
+        if (!Boolean.TRUE.equals(product.getIsActive())) {
+            throw new ApiException(
+                    messageService.get("product.must-be-active"),
+                    400
+            );
+        }
+
+        ProductVariations variation = variationsRepository
+                .findByIdAndProduct_Id(variationId, productId)
+                .orElseThrow(() ->
+                        new ApiException(
+                                messageService.get("variation.not-found"),
+                                404
+                        ));
+
+        String oldFilename = variation.getPrimaryImageName();
+
+        String newFilename = imageUploadService.storeVariationImage(
+                productId,
+                variationId,
+                primaryImage,
+                true
+        );
+
+        registerPrimaryImageReplacementCleanup(
+                productId,
+                variationId,
+                oldFilename,
+                newFilename
+        );
+
+        variation.setPrimaryImageName(newFilename);
+
+        variationsRepository.flush();
+
+        log.debug(
+                "Primary image replacement prepared: variationId={}",
+                variationId
+        );
+
+        return new ApiResponseDTO(
+                messageService.get("variation.image-updated"),
+                200
+        );
+    }
+
+    private void registerPrimaryImageReplacementCleanup(
+            UUID productId,
+            UUID variationId,
+            String oldFilename,
+            String newFilename
+    ) {
+        TransactionSynchronizationManager.registerSynchronization(
+                new TransactionSynchronization() {
+
+                    @Override
+                    public void afterCompletion(int status) {
+                        String filenameToDelete;
+
+                        if (status == STATUS_COMMITTED) {
+                            filenameToDelete = oldFilename;
+
+                            log.info(
+                                    "Primary image replacement committed: variationId={}",
+                                    variationId
+                            );
+                        } else if (status == STATUS_ROLLED_BACK) {
+                            filenameToDelete = newFilename;
+
+                            log.warn(
+                                    "Primary image replacement rolled back: variationId={}",
+                                    variationId
+                            );
+                        } else {
+                            log.warn(
+                                    "Primary image transaction outcome unknown; retaining files: variationId={}",
+                                    variationId
+                            );
+                            return;
+                        }
+
+                        try {
+                            imageUploadService.deleteVariationImage(
+                                    productId,
+                                    variationId,
+                                    filenameToDelete
+                            );
+                        } catch (RuntimeException exception) {
+                            log.error(
+                                    "Image cleanup failed: productId={}, variationId={}, filename={}",
+                                    productId,
+                                    variationId,
+                                    filenameToDelete,
+                                    exception
+                            );
+                        }
+                    }
+                }
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Resource getVariationPrimaryImage(
+            UUID userId,
+            UUID productId,
+            UUID variationId
+    ) {
+        getOwnedProduct(userId, productId);
+
+        ProductVariations variation = variationsRepository
+                .findByIdAndProduct_Id(variationId, productId)
+                .orElseThrow(() ->
+                        new ApiException(
+                                messageService.get("variation.not-found"),
+                                404
+                        ));
+
+        log.debug(
+                "Reading primary image: productId={}, variationId={}",
+                productId,
+                variationId
+        );
+
+        return imageUploadService.getVariationImage(
+                productId,
+                variationId,
+                variation.getPrimaryImageName()
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public AdminProductResponseDTO getProductForAdmin(UUID productId) {
+
+        Product product = productRepository.findById(productId)
+                .orElseThrow(() ->
+                        new ApiException(
+                                messageService.get("product.not-found"),
+                                404
+                        ));
+
+        List<ProductVariationSummaryDTO> variations =
+                variationsRepository
+                        .findByProduct_IdOrderByIdAsc(productId)
+                        .stream()
+                        .map(variation ->
+                                new ProductVariationSummaryDTO(
+                                        variation.getId(),
+                                        variation.getMetadata(),
+                                        variation.getQuantityAvailable(),
+                                        variation.getPrice(),
+                                        Boolean.TRUE.equals(
+                                                variation.getIsActive()
+                                        ),
+                                        variation.getPrimaryImageName()
+                                ))
+                        .toList();
+
+        log.debug(
+                "Admin product details loaded: productId={}, variationCount={}",
+                productId,
+                variations.size()
+        );
+
+        return new AdminProductResponseDTO(
+                toProductResponse(product),
+                Boolean.TRUE.equals(product.getIsDeleted()),
+                variations
+        );
+    }
+
+
 
 
 }

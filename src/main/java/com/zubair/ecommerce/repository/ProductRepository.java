@@ -43,4 +43,12 @@ public interface ProductRepository
             String name,
             Pageable pageable
     );
+
+    boolean existsByNameIgnoreCaseAndBrandIgnoreCaseAndCategory_IdAndSeller_IdAndIdNotAndIsDeletedFalse(
+            String name,
+            String brand,
+            UUID categoryId,
+            UUID sellerId,
+            UUID productId
+    );
 }
