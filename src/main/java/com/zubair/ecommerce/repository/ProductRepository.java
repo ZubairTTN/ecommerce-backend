@@ -9,6 +9,8 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
+import java.util.Set;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -50,5 +52,88 @@ public interface ProductRepository
             UUID categoryId,
             UUID sellerId,
             UUID productId
+    );
+
+    @Query("""
+    SELECT product
+    FROM Product product
+    WHERE product.isDeleted = false
+      AND product.isActive = true
+      AND LOWER(product.name) LIKE
+          LOWER(CONCAT('%', :name, '%'))
+      AND (:categoryId IS NULL OR product.category.id = :categoryId)
+      AND (:sellerId IS NULL OR product.seller.id = :sellerId)
+    """)
+    Page<Product> findProductsForAdmin(
+            @Param("name") String name,
+            @Param("categoryId") UUID categoryId,
+            @Param("sellerId") UUID sellerId,
+            Pageable pageable
+    );
+
+    Optional<Product> findByIdAndIsDeletedFalseAndIsActiveTrue(
+            UUID productId
+    );
+
+    @Query("""
+    SELECT product
+    FROM Product product
+    WHERE product.isDeleted = false
+      AND product.isActive = true
+      AND product.category.id IN :categoryIds
+      AND LOWER(product.name) LIKE
+          LOWER(CONCAT('%', :name, '%'))
+      AND EXISTS (
+          SELECT variation.id
+          FROM ProductVariations variation
+          WHERE variation.product = product
+            AND variation.isActive = true
+      )
+    """)
+    Page<Product> findProductsForCustomer(
+            @Param("categoryIds") Set<UUID> categoryIds,
+            @Param("name") String name,
+            Pageable pageable
+    );
+
+    @Query("""
+    SELECT product
+    FROM Product product
+    WHERE product.isDeleted = false
+      AND product.isActive = true
+      AND product.category.id = :categoryId
+      AND product.id <> :productId
+      AND LOWER(product.name) LIKE
+          LOWER(CONCAT('%', :name, '%'))
+      AND EXISTS (
+          SELECT variation.id
+          FROM ProductVariations variation
+          WHERE variation.product = product
+            AND variation.isActive = true
+      )
+    """)
+    Page<Product> findSimilarProducts(
+            @Param("categoryId") UUID categoryId,
+            @Param("productId") UUID productId,
+            @Param("name") String name,
+            Pageable pageable
+    );
+
+    @Query("""
+    SELECT DISTINCT product.brand
+    FROM Product product
+    WHERE product.isDeleted = false
+      AND product.isActive = true
+      AND product.category.id IN :categoryIds
+      AND EXISTS (
+          SELECT variation.id
+          FROM ProductVariations variation
+          WHERE variation.product = product
+            AND variation.isActive = true
+      )
+    ORDER BY product.brand ASC
+    """)
+    List<String> findAvailableBrands(
+            @Param("categoryIds") Set<UUID> categoryIds
     );
 }

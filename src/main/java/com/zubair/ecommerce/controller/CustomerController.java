@@ -2,9 +2,11 @@ package com.zubair.ecommerce.controller;
 
 import com.zubair.ecommerce.dto.*;
 import com.zubair.ecommerce.service.CustomerService;
+import com.zubair.ecommerce.service.ProductService;
 import com.zubair.ecommerce.service.impl.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -20,6 +22,7 @@ import java.util.List;
 public class CustomerController {
 
     private final CustomerService customerService;
+    private final ProductService productService;
 
     @Operation(summary = "View my customer profile")
     @GetMapping("/profile")
@@ -108,6 +111,70 @@ public class CustomerController {
     ) {
         return ResponseEntity.ok(
                 customerService.getCategories(categoryId)
+        );
+    }
+
+    @Operation(summary = "View an available product")
+    @GetMapping("/products/{productId}")
+    public ResponseEntity<CustomerProductResponseDTO> getProduct(
+            @PathVariable("productId") UUID productId
+    ) {
+        return ResponseEntity.ok(
+                productService.getProductForCustomer(productId)
+        );
+    }
+
+    @Operation(summary = "Browse available products by category")
+    @GetMapping("/products")
+    public ResponseEntity<Page<CustomerProductResponseDTO>> getProducts(
+            @RequestParam("categoryId") UUID categoryId,
+            @RequestParam(defaultValue = "0") int pageNumber,
+            @RequestParam(defaultValue = "10") int pageSize,
+            @RequestParam(defaultValue = "") String name,
+            @RequestParam(defaultValue = "id") String sort,
+            @RequestParam(defaultValue = "ASC") String order
+    ) {
+        return ResponseEntity.ok(
+                productService.getProductsForCustomer(
+                        categoryId,
+                        pageNumber,
+                        pageSize,
+                        name,
+                        sort,
+                        order
+                )
+        );
+    }
+
+    @Operation(summary = "View similar available products")
+    @GetMapping("/products/{productId}/similar")
+    public ResponseEntity<Page<CustomerProductResponseDTO>> getSimilarProducts(
+            @PathVariable("productId") UUID productId,
+            @RequestParam(defaultValue = "0") int pageNumber,
+            @RequestParam(defaultValue = "10") int pageSize,
+            @RequestParam(defaultValue = "") String name,
+            @RequestParam(defaultValue = "id") String sort,
+            @RequestParam(defaultValue = "ASC") String order
+    ) {
+        return ResponseEntity.ok(
+                productService.getSimilarProducts(
+                        productId,
+                        pageNumber,
+                        pageSize,
+                        name,
+                        sort,
+                        order
+                )
+        );
+    }
+
+    @Operation(summary = "View filtering options for a category")
+    @GetMapping("/categories/{categoryId}/filters")
+    public ResponseEntity<CategoryFilterResponseDTO> getCategoryFilters(
+            @PathVariable("categoryId") UUID categoryId
+    ) {
+        return ResponseEntity.ok(
+                productService.getCategoryFilters(categoryId)
         );
     }
 }

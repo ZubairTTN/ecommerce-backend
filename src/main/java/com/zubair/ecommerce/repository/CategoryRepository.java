@@ -63,5 +63,9 @@ public interface CategoryRepository
             UUID parentId
     );
 
+    List<Category> findByParentCategory_IdInAndIsDeletedFalse(
+            List<UUID> parentIds
+    );
+
 
 }

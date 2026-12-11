@@ -5,8 +5,11 @@ import com.zubair.ecommerce.service.AdminService;
 import com.zubair.ecommerce.service.ProductService;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
+import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import jakarta.validation.Valid;
@@ -244,5 +247,49 @@ public class AdminController {
         return ResponseEntity.ok(
                 productService.getProductForAdmin(productId)
         );
+    }
+
+    @Operation(summary = "List active products as admin")
+    @GetMapping("/products")
+    public ResponseEntity<Page<AdminProductResponseDTO>> getProducts(
+            @RequestParam(defaultValue = "0") int pageNumber,
+            @RequestParam(defaultValue = "10") int pageSize,
+            @RequestParam(defaultValue = "") String name,
+            @RequestParam(required = false) UUID categoryId,
+            @RequestParam(required = false) UUID sellerId,
+            @RequestParam(defaultValue = "id") String sort,
+            @RequestParam(defaultValue = "ASC") String order
+    ) {
+        return ResponseEntity.ok(
+                productService.getProductsForAdmin(
+                        pageNumber,
+                        pageSize,
+                        name,
+                        categoryId,
+                        sellerId,
+                        sort,
+                        order
+                )
+        );
+    }
+
+    @Operation(summary = "View a variation's primary image as admin")
+    @GetMapping(
+            "/products/{productId}/variations/{variationId}/primary-image"
+    )
+    public ResponseEntity<Resource> getVariationPrimaryImage(
+            @PathVariable("productId") UUID productId,
+            @PathVariable("variationId") UUID variationId
+    ) {
+        Resource image = productService
+                .getVariationPrimaryImageForAdmin(
+                        productId,
+                        variationId
+                );
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .cacheControl(CacheControl.noStore())
+                .body(image);
     }
 }

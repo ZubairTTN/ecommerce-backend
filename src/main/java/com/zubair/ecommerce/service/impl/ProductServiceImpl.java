@@ -2,12 +2,15 @@ package com.zubair.ecommerce.service.impl;
 
 import com.zubair.ecommerce.dto.*;
 import com.zubair.ecommerce.entity.*;
+import com.zubair.ecommerce.repository.projection.PriceRangeProjection;
 import com.zubair.ecommerce.service.MessageService;
 import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
-import java.util.Set;
+
+import java.util.*;
+
 import com.zubair.ecommerce.exception.ApiException;
 import com.zubair.ecommerce.repository.*;
 import com.zubair.ecommerce.service.EmailService;
@@ -17,17 +20,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
-
-import java.util.List;
-
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.util.LinkedHashMap;
-import java.util.Map;
-import java.util.UUID;
 
 @Slf4j
 @Service
@@ -995,9 +991,15 @@ public class ProductServiceImpl implements ProductService {
                                 404
                         ));
 
+        return toAdminProductResponse(product);
+    }
+
+    private AdminProductResponseDTO toAdminProductResponse(
+            Product product
+    ) {
         List<ProductVariationSummaryDTO> variations =
                 variationsRepository
-                        .findByProduct_IdOrderByIdAsc(productId)
+                        .findByProduct_IdOrderByIdAsc(product.getId())
                         .stream()
                         .map(variation ->
                                 new ProductVariationSummaryDTO(
@@ -1012,16 +1014,328 @@ public class ProductServiceImpl implements ProductService {
                                 ))
                         .toList();
 
-        log.debug(
-                "Admin product details loaded: productId={}, variationCount={}",
-                productId,
-                variations.size()
-        );
-
         return new AdminProductResponseDTO(
                 toProductResponse(product),
                 Boolean.TRUE.equals(product.getIsDeleted()),
                 variations
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<AdminProductResponseDTO> getProductsForAdmin(
+            int pageNumber,
+            int pageSize,
+            String name,
+            UUID categoryId,
+            UUID sellerId,
+            String sort,
+            String order
+    ) {
+        PageRequest pageable = buildProductPageRequest(
+                pageNumber,
+                pageSize,
+                sort,
+                order,
+                Set.of("id", "name", "brand", "createdDate")
+        );
+
+        String searchName = name == null ? "" : name.strip();
+
+        Page<Product> products = productRepository.findProductsForAdmin(
+                searchName,
+                categoryId,
+                sellerId,
+                pageable
+        );
+
+        log.debug(
+                "Admin product page loaded: pageNumber={}, pageSize={}, returned={}, total={}",
+                pageNumber,
+                pageSize,
+                products.getNumberOfElements(),
+                products.getTotalElements()
+        );
+
+        return products.map(this::toAdminProductResponse);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Resource getVariationPrimaryImageForAdmin(
+            UUID productId,
+            UUID variationId
+    ) {
+        if (!productRepository.existsById(productId)) {
+            throw new ApiException(
+                    messageService.get("product.not-found"),
+                    404
+            );
+        }
+
+        ProductVariations variation = variationsRepository
+                .findByIdAndProduct_Id(variationId, productId)
+                .orElseThrow(() ->
+                        new ApiException(
+                                messageService.get("variation.not-found"),
+                                404
+                        ));
+
+        log.debug(
+                "Admin reading primary image: productId={}, variationId={}",
+                productId,
+                variationId
+        );
+
+        return imageUploadService.getVariationImage(
+                productId,
+                variationId,
+                variation.getPrimaryImageName()
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CustomerProductResponseDTO getProductForCustomer(
+            UUID productId
+    ) {
+        Product product = productRepository
+                .findByIdAndIsDeletedFalseAndIsActiveTrue(productId)
+                .orElseThrow(() ->
+                        new ApiException(
+                                messageService.get("product.not-found"),
+                                404
+                        ));
+
+        return toCustomerProductResponse(product);
+    }
+
+    private Set<UUID> collectCategoryIds(UUID categoryId) {
+
+        if (!categoryRepository.existsByIdAndIsDeletedFalse(categoryId)) {
+            throw new ApiException(
+                    messageService.get("category.not-found"),
+                    404
+            );
+        }
+
+        Set<UUID> categoryIds = new LinkedHashSet<>();
+        categoryIds.add(categoryId);
+
+        List<UUID> currentLevel = List.of(categoryId);
+
+        while (!currentLevel.isEmpty()) {
+            List<Category> children = categoryRepository
+                    .findByParentCategory_IdInAndIsDeletedFalse(
+                            currentLevel
+                    );
+
+            currentLevel = children.stream()
+                    .map(Category::getId)
+                    .filter(categoryIds::add)
+                    .toList();
+        }
+
+        return categoryIds;
+    }
+
+    private CustomerProductResponseDTO toCustomerProductResponse(
+            Product product
+    ) {
+        List<ProductVariations> activeVariations = variationsRepository
+                .findByProduct_IdAndIsActiveTrueOrderByIdAsc(
+                        product.getId()
+                );
+
+        if (activeVariations.isEmpty()) {
+            throw new ApiException(
+                    messageService.get("product.no-active-variations"),
+                    404
+            );
+        }
+
+        List<ProductVariationSummaryDTO> variations =
+                activeVariations.stream()
+                        .map(variation ->
+                                new ProductVariationSummaryDTO(
+                                        variation.getId(),
+                                        variation.getMetadata(),
+                                        variation.getQuantityAvailable(),
+                                        variation.getPrice(),
+                                        true,
+                                        variation.getPrimaryImageName()
+                                ))
+                        .toList();
+
+        return new CustomerProductResponseDTO(
+                toProductResponse(product),
+                variations
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<CustomerProductResponseDTO> getProductsForCustomer(
+            UUID categoryId,
+            int pageNumber,
+            int pageSize,
+            String name,
+            String sort,
+            String order
+    ) {
+        PageRequest pageable = buildProductPageRequest(
+                pageNumber,
+                pageSize,
+                sort,
+                order,
+                Set.of("id", "name", "brand", "createdDate")
+        );
+
+        Set<UUID> categoryIds = collectCategoryIds(categoryId);
+
+        String searchName = name == null ? "" : name.strip();
+
+        Page<Product> products = productRepository
+                .findProductsForCustomer(
+                        categoryIds,
+                        searchName,
+                        pageable
+                );
+
+        log.debug(
+                "Customer product page loaded: categoryId={}, categoryCount={}, returned={}, total={}",
+                categoryId,
+                categoryIds.size(),
+                products.getNumberOfElements(),
+                products.getTotalElements()
+        );
+
+        return products.map(this::toCustomerProductResponse);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Page<CustomerProductResponseDTO> getSimilarProducts(
+            UUID productId,
+            int pageNumber,
+            int pageSize,
+            String name,
+            String sort,
+            String order
+    ) {
+        PageRequest pageable = buildProductPageRequest(
+                pageNumber,
+                pageSize,
+                sort,
+                order,
+                Set.of("id", "name", "brand", "createdDate")
+        );
+
+        Product currentProduct = productRepository
+                .findByIdAndIsDeletedFalseAndIsActiveTrue(productId)
+                .orElseThrow(() ->
+                        new ApiException(
+                                messageService.get("product.not-found"),
+                                404
+                        ));
+
+        boolean hasActiveVariation = variationsRepository
+                .findFirstByProduct_IdAndIsActiveTrue(productId)
+                .isPresent();
+
+        if (!hasActiveVariation) {
+            throw new ApiException(
+                    messageService.get("product.no-active-variations"),
+                    404
+            );
+        }
+
+        String searchName = name == null ? "" : name.strip();
+
+        Page<Product> products = productRepository.findSimilarProducts(
+                currentProduct.getCategory().getId(),
+                productId,
+                searchName,
+                pageable
+        );
+
+        log.debug(
+                "Similar products loaded: productId={}, returned={}, total={}",
+                productId,
+                products.getNumberOfElements(),
+                products.getTotalElements()
+        );
+
+        return products.map(this::toCustomerProductResponse);
+    }
+
+    private List<CategoryMetadataValuesResponseDTO> getFilterMetadata(
+            UUID categoryId
+    ) {
+        List<CategoryMetadataFieldValues> records =
+                metadataValuesRepository.findAllByCategory_Id(
+                        categoryId,
+                        Sort.by("metadataField.name", "value", "id")
+                );
+
+        Map<UUID, CategoryMetadataValuesResponseDTO> grouped =
+                new LinkedHashMap<>();
+
+        for (CategoryMetadataFieldValues record : records) {
+            CategoryMetadataField field = record.getMetadataField();
+
+            CategoryMetadataValuesResponseDTO response =
+                    grouped.get(field.getId());
+
+            if (response == null) {
+                response = new CategoryMetadataValuesResponseDTO(
+                        field.getId(),
+                        field.getName(),
+                        new ArrayList<>()
+                );
+
+                grouped.put(field.getId(), response);
+            }
+
+            response.getValues().add(record.getValue());
+        }
+
+        return new ArrayList<>(grouped.values());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public CategoryFilterResponseDTO getCategoryFilters(
+            UUID categoryId
+    ) {
+        Set<UUID> categoryIds = collectCategoryIds(categoryId);
+
+        List<CategoryMetadataValuesResponseDTO> metadataFields =
+                getFilterMetadata(categoryId);
+
+        List<String> brands = productRepository.findAvailableBrands(
+                categoryIds
+        );
+
+        PriceRangeProjection priceRange =
+                variationsRepository.findAvailablePriceRange(
+                        categoryIds
+                );
+
+        log.debug(
+                "Category filters loaded: categoryId={}, categoryCount={}, metadataFieldCount={}, brandCount={}",
+                categoryId,
+                categoryIds.size(),
+                metadataFields.size(),
+                brands.size()
+        );
+
+        return new CategoryFilterResponseDTO(
+                categoryId,
+                metadataFields,
+                brands,
+                priceRange.getMinPrice(),
+                priceRange.getMaxPrice()
         );
     }
 

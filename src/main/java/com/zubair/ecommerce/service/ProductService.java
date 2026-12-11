@@ -81,4 +81,41 @@ public interface ProductService {
     );
 
     AdminProductResponseDTO getProductForAdmin(UUID productId);
+
+    Page<AdminProductResponseDTO> getProductsForAdmin(
+            int pageNumber,
+            int pageSize,
+            String name,
+            UUID categoryId,
+            UUID sellerId,
+            String sort,
+            String order
+    );
+
+    Resource getVariationPrimaryImageForAdmin(
+            UUID productId,
+            UUID variationId
+    );
+
+    CustomerProductResponseDTO getProductForCustomer(UUID productId);
+
+    Page<CustomerProductResponseDTO> getProductsForCustomer(
+            UUID categoryId,
+            int pageNumber,
+            int pageSize,
+            String name,
+            String sort,
+            String order
+    );
+
+    Page<CustomerProductResponseDTO> getSimilarProducts(
+            UUID productId,
+            int pageNumber,
+            int pageSize,
+            String name,
+            String sort,
+            String order
+    );
+
+    CategoryFilterResponseDTO getCategoryFilters(UUID categoryId);
 }
