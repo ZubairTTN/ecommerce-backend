@@ -355,5 +355,45 @@ public class CustomerController {
         );
     }
 
+    @Operation(summary = "Add or move a variation to my wishlist")
+    @PostMapping("/wishlist/{variationId}")
+    public ResponseEntity<ApiResponseDTO> addToWishlist(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable("variationId") UUID variationId
+    ) {
+        ApiResponseDTO response = cartService.addToWishlist(
+                userDetails.getUserId(),
+                variationId
+        );
+
+        return ResponseEntity
+                .status(response.getStatus())
+                .body(response);
+    }
+
+    @Operation(summary = "View my wishlist")
+    @GetMapping("/wishlist")
+    public ResponseEntity<List<WishlistItemResponseDTO>> getWishlist(
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        return ResponseEntity.ok(
+                cartService.getWishlist(userDetails.getUserId())
+        );
+    }
+
+    @Operation(summary = "Remove an item from my wishlist")
+    @DeleteMapping("/wishlist/{variationId}")
+    public ResponseEntity<ApiResponseDTO> removeWishlistItem(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable("variationId") UUID variationId
+    ) {
+        return ResponseEntity.ok(
+                cartService.removeWishlistItem(
+                        userDetails.getUserId(),
+                        variationId
+                )
+        );
+    }
+
 
 }

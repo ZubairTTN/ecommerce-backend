@@ -340,4 +340,158 @@ public class CartServiceImpl implements CartService {
                 200
         );
     }
+
+    @Override
+    @Transactional
+    public ApiResponseDTO addToWishlist(
+            UUID userId,
+            UUID variationId
+    ) {
+        Customer customer = getCustomerForCartUpdate(userId);
+
+        ProductVariations variation = variationsRepository
+                .findById(variationId)
+                .orElseThrow(() ->
+                        new ApiException(
+                                messageService.get("variation.not-found"),
+                                404
+                        ));
+
+        if (Boolean.TRUE.equals(
+                variation.getProduct().getIsDeleted()
+        )) {
+            throw new ApiException(
+                    messageService.get("product.not-found"),
+                    404
+            );
+        }
+
+        CartId id = new CartId(userId, variationId);
+
+        Cart entry = cartRepository.findById(id).orElse(null);
+
+        boolean newEntry = entry == null;
+
+        if (newEntry) {
+            entry = new Cart();
+
+            entry.setId(id);
+            entry.setCustomerUser(customer.getUser());
+            entry.setProductVariation(variation);
+            entry.setQuantity(1L);
+        }
+
+        entry.setWishlistItem(true);
+
+        cartRepository.save(entry);
+
+        log.debug(
+                "Wishlist entry prepared: userId={}, variationId={}, newEntry={}",
+                userId,
+                variationId,
+                newEntry
+        );
+
+        return new ApiResponseDTO(
+                messageService.get("wishlist.saved"),
+                newEntry ? 201 : 200
+        );
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<WishlistItemResponseDTO> getWishlist(UUID userId) {
+
+        customerRepository.findByUserId(userId)
+                .filter(profile ->
+                        !profile.isDeleted()
+                                && !profile.getUser().isDeleted()
+                                && profile.getUser().isActive())
+                .orElseThrow(() ->
+                        new ApiException(
+                                messageService.get("cart.customer-unavailable"),
+                                403
+                        ));
+
+        List<Cart> entries = cartRepository
+                .findByCustomerUser_IdAndWishlistItemTrueOrderById_ProductVariationIdAsc(
+                        userId
+                );
+
+        log.debug(
+                "Wishlist loaded: userId={}, itemCount={}",
+                userId,
+                entries.size()
+        );
+
+        return entries.stream()
+                .map(entry -> {
+                    ProductVariations variation =
+                            entry.getProductVariation();
+
+                    Product product = variation.getProduct();
+
+                    boolean available =
+                            Boolean.TRUE.equals(product.getIsActive())
+                                    && !Boolean.TRUE.equals(
+                                    product.getIsDeleted()
+                            )
+                                    && Boolean.TRUE.equals(
+                                    variation.getIsActive()
+                            )
+                                    && variation.getQuantityAvailable() != null
+                                    && variation.getQuantityAvailable() > 0;
+
+                    ProductVariationSummaryDTO variationResponse =
+                            new ProductVariationSummaryDTO(
+                                    variation.getId(),
+                                    variation.getMetadata(),
+                                    variation.getQuantityAvailable(),
+                                    variation.getPrice(),
+                                    Boolean.TRUE.equals(
+                                            variation.getIsActive()
+                                    ),
+                                    variation.getPrimaryImageName()
+                            );
+
+                    return new WishlistItemResponseDTO(
+                            product.getId(),
+                            product.getName(),
+                            variationResponse,
+                            available
+                    );
+                })
+                .toList();
+    }
+
+    @Override
+    @Transactional
+    public ApiResponseDTO removeWishlistItem(
+            UUID userId,
+            UUID variationId
+    ) {
+        getCustomerForCartUpdate(userId);
+
+        Cart entry = cartRepository
+                .findById(new CartId(userId, variationId))
+                .filter(Cart::isWishlistItem)
+                .orElseThrow(() ->
+                        new ApiException(
+                                messageService.get("wishlist.item-not-found"),
+                                404
+                        ));
+
+        cartRepository.delete(entry);
+
+        log.debug(
+                "Wishlist removal prepared: userId={}, variationId={}",
+                userId,
+                variationId
+        );
+
+        return new ApiResponseDTO(
+                messageService.get("wishlist.removed"),
+                200
+        );
+    }
 }

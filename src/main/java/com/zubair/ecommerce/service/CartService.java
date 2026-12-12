@@ -1,10 +1,8 @@
 package com.zubair.ecommerce.service;
 
-import com.zubair.ecommerce.dto.AddToCartRequestDTO;
-import com.zubair.ecommerce.dto.ApiResponseDTO;
-import com.zubair.ecommerce.dto.CartResponseDTO;
-import com.zubair.ecommerce.dto.UpdateCartQuantityRequestDTO;
+import com.zubair.ecommerce.dto.*;
 
+import java.util.List;
 import java.util.UUID;
 
 public interface CartService {
@@ -25,4 +23,16 @@ public interface CartService {
     ApiResponseDTO removeItem(UUID userId, UUID variationId);
 
     ApiResponseDTO emptyCart(UUID userId);
+
+    ApiResponseDTO addToWishlist(
+            UUID userId,
+            UUID variationId
+    );
+
+    List<WishlistItemResponseDTO> getWishlist(UUID userId);
+
+    ApiResponseDTO removeWishlistItem(
+            UUID userId,
+            UUID variationId
+    );
 }

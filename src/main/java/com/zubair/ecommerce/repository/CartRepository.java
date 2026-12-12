@@ -32,4 +32,12 @@ public interface CartRepository extends JpaRepository<Cart, CartId> {
     List<Cart> findItemsForCheckout(
             @Param("userId") UUID userId
     );
+
+    @EntityGraph(attributePaths = {
+            "productVariation",
+            "productVariation.product"
+    })
+    List<Cart> findByCustomerUser_IdAndWishlistItemTrueOrderById_ProductVariationIdAsc(
+            UUID userId
+    );
 }
