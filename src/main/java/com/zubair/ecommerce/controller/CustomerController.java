@@ -1,6 +1,7 @@
 package com.zubair.ecommerce.controller;
 
 import com.zubair.ecommerce.dto.*;
+import com.zubair.ecommerce.service.CartService;
 import com.zubair.ecommerce.service.CustomerService;
 import com.zubair.ecommerce.service.ProductService;
 import com.zubair.ecommerce.service.impl.CustomUserDetails;
@@ -23,6 +24,7 @@ public class CustomerController {
 
     private final CustomerService customerService;
     private final ProductService productService;
+    private final CartService cartService;
 
     @Operation(summary = "View my customer profile")
     @GetMapping("/profile")
@@ -177,4 +179,72 @@ public class CustomerController {
                 productService.getCategoryFilters(categoryId)
         );
     }
+
+    @Operation(summary = "Add a variation to my cart")
+    @PostMapping("/cart")
+    public ResponseEntity<ApiResponseDTO> addToCart(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @Valid @RequestBody AddToCartRequestDTO request
+    ) {
+        ApiResponseDTO response = cartService.addToCart(
+                userDetails.getUserId(),
+                request
+        );
+
+        return ResponseEntity
+                .status(response.getStatus())
+                .body(response);
+    }
+
+    @Operation(summary = "View my cart")
+    @GetMapping("/cart")
+    public ResponseEntity<CartResponseDTO> getCart(
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        return ResponseEntity.ok(
+                cartService.getCart(userDetails.getUserId())
+        );
+    }
+
+    @Operation(summary = "Update an item's quantity in my cart")
+    @PutMapping("/cart/{variationId}")
+    public ResponseEntity<ApiResponseDTO> updateCartQuantity(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable("variationId") UUID variationId,
+            @Valid @RequestBody UpdateCartQuantityRequestDTO request
+    ) {
+        return ResponseEntity.ok(
+                cartService.updateQuantity(
+                        userDetails.getUserId(),
+                        variationId,
+                        request
+                )
+        );
+    }
+
+    @Operation(summary = "Remove an item from my cart")
+    @DeleteMapping("/cart/{variationId}")
+    public ResponseEntity<ApiResponseDTO> removeCartItem(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable("variationId") UUID variationId
+    ) {
+        return ResponseEntity.ok(
+                cartService.removeItem(
+                        userDetails.getUserId(),
+                        variationId
+                )
+        );
+    }
+
+    @Operation(summary = "Empty my cart")
+    @DeleteMapping("/cart")
+    public ResponseEntity<ApiResponseDTO> emptyCart(
+            @AuthenticationPrincipal CustomUserDetails userDetails
+    ) {
+        return ResponseEntity.ok(
+                cartService.emptyCart(userDetails.getUserId())
+        );
+    }
+
+
 }
