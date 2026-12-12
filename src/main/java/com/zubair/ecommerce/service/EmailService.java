@@ -9,4 +9,18 @@ public interface EmailService {
     void sendPasswordResetEmail(String toEmail, String token);
     void sendPasswordChangedEmail(String toEmail);
     void sendAccountDeactivationEmail(String toEmail);
+
+    void sendProductCreatedEmail(
+            java.util.UUID productId,
+            String name,
+            String brand,
+            String sellerEmail
+    );
+
+    void sendProductStatusChangedEmail(
+            String sellerEmail,
+            java.util.UUID productId,
+            String productName,
+            boolean active
+    );
 }

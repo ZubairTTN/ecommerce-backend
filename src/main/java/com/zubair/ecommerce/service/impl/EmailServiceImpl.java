@@ -13,8 +13,12 @@ public class EmailServiceImpl implements EmailService {
     private final JavaMailSender mailSender;
     private final String from;
     private final long activationTokenValidityHours;
+
     @Value("${app.password-reset.validity-minutes}")
     private long passwordResetValidityMinutes;
+
+    @Value("${app.admin.email}")
+    private String adminEmail;
 
     public EmailServiceImpl(
             JavaMailSender mailSender,
@@ -142,6 +146,57 @@ public class EmailServiceImpl implements EmailService {
         message.setText(
                 "An administrator has deactivated your account.\n\n"
                         + "Please contact support if you need assistance."
+        );
+
+        mailSender.send(message);
+    }
+
+    @Override
+    @Async
+    public void sendProductCreatedEmail(
+            java.util.UUID productId,
+            String name,
+            String brand,
+            String sellerEmail
+    ) {
+        SimpleMailMessage message = new SimpleMailMessage();
+
+        message.setFrom(from);
+        message.setTo(adminEmail);
+        message.setSubject("New product awaiting activation");
+
+        message.setText(
+                "A seller has created a product.\n\n"
+                        + "Product ID: " + productId + "\n"
+                        + "Name: " + name + "\n"
+                        + "Brand: " + brand + "\n"
+                        + "Seller: " + sellerEmail + "\n\n"
+                        + "Please review and activate the product."
+        );
+
+        mailSender.send(message);
+    }
+
+    @Override
+    @Async
+    public void sendProductStatusChangedEmail(
+            String sellerEmail,
+            java.util.UUID productId,
+            String productName,
+            boolean active
+    ) {
+        String status = active ? "activated" : "deactivated";
+
+        SimpleMailMessage message = new SimpleMailMessage();
+
+        message.setFrom(from);
+        message.setTo(sellerEmail);
+        message.setSubject("Your product has been " + status);
+
+        message.setText(
+                "An administrator has " + status + " your product.\n\n"
+                        + "Product ID: " + productId + "\n"
+                        + "Product name: " + productName
         );
 
         mailSender.send(message);

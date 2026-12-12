@@ -28,6 +28,7 @@ import com.zubair.ecommerce.service.AuthService;
 import com.zubair.ecommerce.service.EmailService;
 import jakarta.transaction.Transactional;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -49,7 +50,7 @@ import java.util.UUID;
 import com.zubair.ecommerce.dto.ResetPasswordRequestDTO;
 import com.zubair.ecommerce.dto.ChangePasswordRequestDTO;
 
-
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
@@ -238,8 +239,20 @@ public class AuthServiceImpl implements AuthService {
                 int newCount = currentCount + 1;
                 user.setInvalidAttemptCount(newCount);
 
+                log.warn(
+                        "Password authentication failed: userId={}, failedAttempts={}",
+                        user.getId(),
+                        newCount
+                );
+
                 if (newCount >= MAX_FAILED_ATTEMPTS) {
                     user.setLocked(true);
+
+                    log.warn(
+                            "Account locked after failed authentication attempts: userId={}",
+                            user.getId()
+                    );
+
                     emailService.sendAccountLockedEmail(user.getEmail());
                 }
             }
@@ -248,6 +261,12 @@ public class AuthServiceImpl implements AuthService {
         }
 
         user.setInvalidAttemptCount(0);
+
+        log.info(
+                "Password authentication succeeded: userId={}, role={}",
+                user.getId(),
+                user.getRole().getAuthority()
+        );
 
         return issueTokens(user);
     }
@@ -558,7 +577,7 @@ public class AuthServiceImpl implements AuthService {
 
         PasswordResetToken resetToken = passwordResetTokenRepository
                 .findByUser_Id(user.getId())
-                .orElseGet(PasswordResetToken::new);
+                .orElseGet(PasswordResetToken::new); /* Constructor Method Reference */
 
         resetToken.setUser(user);
         resetToken.setToken(UUID.randomUUID().toString());
