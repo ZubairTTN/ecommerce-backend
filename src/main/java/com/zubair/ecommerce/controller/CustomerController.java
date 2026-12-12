@@ -3,6 +3,7 @@ package com.zubair.ecommerce.controller;
 import com.zubair.ecommerce.dto.*;
 import com.zubair.ecommerce.service.CartService;
 import com.zubair.ecommerce.service.CustomerService;
+import com.zubair.ecommerce.service.OrderService;
 import com.zubair.ecommerce.service.ProductService;
 import com.zubair.ecommerce.service.impl.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
@@ -25,6 +26,7 @@ public class CustomerController {
     private final CustomerService customerService;
     private final ProductService productService;
     private final CartService cartService;
+    private final OrderService orderService;
 
     @Operation(summary = "View my customer profile")
     @GetMapping("/profile")
@@ -243,6 +245,113 @@ public class CustomerController {
     ) {
         return ResponseEntity.ok(
                 cartService.emptyCart(userDetails.getUserId())
+        );
+    }
+
+    @Operation(summary = "Place an order for my cart")
+    @PostMapping("/orders")
+    public ResponseEntity<PlaceOrderResponseDTO> placeOrder(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @Valid @RequestBody PlaceOrderRequestDTO request
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(
+                        orderService.placeOrder(
+                                userDetails.getUserId(),
+                                request
+                        )
+                );
+    }
+
+    @Operation(summary = "View my order")
+    @GetMapping("/orders/{orderId}")
+    public ResponseEntity<OrderResponseDTO> getOrder(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable("orderId") UUID orderId
+    ) {
+        return ResponseEntity.ok(
+                orderService.getOrder(
+                        userDetails.getUserId(),
+                        orderId
+                )
+        );
+    }
+
+    @Operation(summary = "View my order history")
+    @GetMapping("/orders")
+    public ResponseEntity<Page<OrderResponseDTO>> getOrders(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam(defaultValue = "0") int pageNumber,
+            @RequestParam(defaultValue = "10") int pageSize,
+            @RequestParam(defaultValue = "createdDate") String sort,
+            @RequestParam(defaultValue = "DESC") String order
+    ) {
+        return ResponseEntity.ok(
+                orderService.getOrders(
+                        userDetails.getUserId(),
+                        pageNumber,
+                        pageSize,
+                        sort,
+                        order
+                )
+        );
+    }
+
+    @Operation(summary = "Order selected items from my cart")
+    @PostMapping("/orders/partial")
+    public ResponseEntity<PlaceOrderResponseDTO> placePartialCartOrder(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @Valid @RequestBody PartialCartOrderRequestDTO request
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(
+                        orderService.placePartialCartOrder(
+                                userDetails.getUserId(),
+                                request
+                        )
+                );
+    }
+
+    @Operation(summary = "Order a variation directly")
+    @PostMapping("/orders/direct")
+    public ResponseEntity<PlaceOrderResponseDTO> placeDirectOrder(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @Valid @RequestBody DirectOrderRequestDTO request
+    ) {
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(
+                        orderService.placeDirectOrder(
+                                userDetails.getUserId(),
+                                request
+                        )
+                );
+    }
+
+    @Operation(summary = "Cancel my order item")
+    @PatchMapping("/orders/items/{itemId}/cancel")
+    public ResponseEntity<ApiResponseDTO> cancelOrderItem(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable("itemId") UUID itemId
+    ) {
+        return ResponseEntity.ok(
+                orderService.cancelOrderItem(
+                        userDetails.getUserId(),
+                        itemId
+                )
+        );
+    }
+
+    @Operation(summary = "Request a return for my delivered item")
+    @PatchMapping("/orders/items/{itemId}/return")
+    public ResponseEntity<ApiResponseDTO> requestOrderItemReturn(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable("itemId") UUID itemId
+    ) {
+        return ResponseEntity.ok(
+                orderService.requestOrderItemReturn(
+                        userDetails.getUserId(),
+                        itemId
+                )
         );
     }
 

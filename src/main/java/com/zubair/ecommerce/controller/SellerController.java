@@ -1,6 +1,7 @@
 package com.zubair.ecommerce.controller;
 
 import com.zubair.ecommerce.dto.*;
+import com.zubair.ecommerce.service.OrderService;
 import com.zubair.ecommerce.service.ProductService;
 import com.zubair.ecommerce.service.SellerService;
 import com.zubair.ecommerce.service.impl.CustomUserDetails;
@@ -26,6 +27,7 @@ public class SellerController {
 
     private final SellerService sellerService;
     private final ProductService productService;
+    private final OrderService orderService;
 
     @Operation(summary = "View my seller profile")
     @GetMapping("/profile")
@@ -281,6 +283,42 @@ public class SellerController {
                 .contentType(MediaType.IMAGE_PNG)
                 .cacheControl(CacheControl.noStore())
                 .body(image);
+    }
+
+    @Operation(summary = "View purchases of my products")
+    @GetMapping("/orders")
+    public ResponseEntity<Page<SellerOrderItemResponseDTO>> getOrders(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @RequestParam(defaultValue = "0") int pageNumber,
+            @RequestParam(defaultValue = "10") int pageSize,
+            @RequestParam(defaultValue = "createdDate") String sort,
+            @RequestParam(defaultValue = "DESC") String order
+    ) {
+        return ResponseEntity.ok(
+                orderService.getSellerOrderItems(
+                        userDetails.getUserId(),
+                        pageNumber,
+                        pageSize,
+                        sort,
+                        order
+                )
+        );
+    }
+
+    @Operation(summary = "Update my order item's fulfilment or return status")
+    @PatchMapping("/orders/items/{itemId}/status")
+    public ResponseEntity<ApiResponseDTO> changeOrderItemStatus(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable("itemId") UUID itemId,
+            @Valid @RequestBody UpdateOrderStatusRequestDTO request
+    ) {
+        return ResponseEntity.ok(
+                orderService.changeSellerOrderItemStatus(
+                        userDetails.getUserId(),
+                        itemId,
+                        request
+                )
+        );
     }
 
 

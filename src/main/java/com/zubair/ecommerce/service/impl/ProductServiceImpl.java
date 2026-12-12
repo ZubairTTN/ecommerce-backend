@@ -763,7 +763,8 @@ public class ProductServiceImpl implements ProductService {
         }
 
         ProductVariations variation = variationsRepository
-                .findByIdAndProduct_Id(variationId, productId)
+                .findByIdForUpdate(variationId)
+                .filter(item -> item.getProduct().getId().equals(productId))
                 .orElseThrow(() ->
                         new ApiException(
                                 messageService.get("variation.not-found"),

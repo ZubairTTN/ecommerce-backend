@@ -2,7 +2,9 @@ package com.zubair.ecommerce.controller;
 
 import com.zubair.ecommerce.dto.*;
 import com.zubair.ecommerce.service.AdminService;
+import com.zubair.ecommerce.service.OrderService;
 import com.zubair.ecommerce.service.ProductService;
+import com.zubair.ecommerce.service.impl.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
 import org.springframework.core.io.Resource;
@@ -11,6 +13,7 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 import jakarta.validation.Valid;
 
@@ -25,6 +28,7 @@ public class AdminController {
 
     private final AdminService adminService;
     private final ProductService productService;
+    private final OrderService orderService;
 
     @Operation(summary = "List customer accounts")
     @GetMapping("/customers")
@@ -292,4 +296,42 @@ public class AdminController {
                 .cacheControl(CacheControl.noStore())
                 .body(image);
     }
+
+    @Operation(summary = "List orders across customers")
+    @GetMapping("/orders")
+    public ResponseEntity<Page<AdminOrderResponseDTO>> getOrders(
+            @RequestParam(required = false) UUID customerUserId,
+            @RequestParam(defaultValue = "0") int pageNumber,
+            @RequestParam(defaultValue = "10") int pageSize,
+            @RequestParam(defaultValue = "createdDate") String sort,
+            @RequestParam(defaultValue = "DESC") String order
+    ) {
+        return ResponseEntity.ok(
+                orderService.getOrdersForAdmin(
+                        customerUserId,
+                        pageNumber,
+                        pageSize,
+                        sort,
+                        order
+                )
+        );
+    }
+
+    @Operation(summary = "Update an order item's status as admin")
+    @PatchMapping("/orders/items/{itemId}/status")
+    public ResponseEntity<ApiResponseDTO> changeOrderItemStatus(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable("itemId") UUID itemId,
+            @Valid @RequestBody UpdateOrderStatusRequestDTO request
+    ) {
+        return ResponseEntity.ok(
+                orderService.changeAdminOrderItemStatus(
+                        userDetails.getUserId(),
+                        itemId,
+                        request
+                )
+        );
+    }
+
+
 }
