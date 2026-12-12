@@ -1,12 +1,18 @@
 package com.zubair.ecommerce.service.impl;
 
 import com.zubair.ecommerce.service.EmailService;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.MailException;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
+import com.zubair.ecommerce.dto.PendingOrderReminderDTO;
 
+import java.util.List;
+
+@Slf4j
 @Service
 public class EmailServiceImpl implements EmailService {
 
@@ -200,6 +206,68 @@ public class EmailServiceImpl implements EmailService {
         );
 
         mailSender.send(message);
+    }
+
+    @Override
+    @Async
+    public void sendPendingOrderReminder(
+            String sellerEmail,
+            List<PendingOrderReminderDTO> items
+    ) {
+        if (items.isEmpty()) {
+            return;
+        }
+
+        StringBuilder body = new StringBuilder();
+
+        body.append("You have ")
+                .append(items.size())
+                .append(" order item(s) awaiting confirmation or rejection.")
+                .append("\n\n");
+
+        for (PendingOrderReminderDTO item : items) {
+            body.append("Order ID: ")
+                    .append(item.getOrderId())
+                    .append("\n");
+
+            body.append("Order item ID: ")
+                    .append(item.getOrderItemId())
+                    .append("\n");
+
+            body.append("Product: ")
+                    .append(item.getProductName())
+                    .append("\n");
+
+            body.append("Quantity: ")
+                    .append(item.getQuantity())
+                    .append("\n\n");
+        }
+
+        body.append("Please review these items in your seller account.");
+
+        SimpleMailMessage message = new SimpleMailMessage();
+
+        message.setFrom(from);
+        message.setTo(sellerEmail);
+        message.setSubject("Reminder: orders awaiting your response");
+        message.setText(body.toString());
+
+        try {
+            mailSender.send(message);
+
+            log.info(
+                    "Pending-order reminder submitted to mail server: sellerId={}, itemCount={}",
+                    items.getFirst().getSellerId(),
+                    items.size()
+            );
+        } catch (MailException exception) {
+            log.error(
+                    "Pending-order reminder failed: sellerId={}, itemCount={}",
+                    items.getFirst().getSellerId(),
+                    items.size(),
+                    exception
+            );
+        }
     }
 
 

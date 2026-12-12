@@ -1,5 +1,9 @@
 package com.zubair.ecommerce.service;
 
+import com.zubair.ecommerce.dto.PendingOrderReminderDTO;
+
+import java.util.List;
+
 public interface EmailService {
 
     void sendActivationEmail(String toEmail, String token);
@@ -22,5 +26,10 @@ public interface EmailService {
             java.util.UUID productId,
             String productName,
             boolean active
+    );
+
+    void sendPendingOrderReminder(
+            String sellerEmail,
+            List<PendingOrderReminderDTO> items
     );
 }
