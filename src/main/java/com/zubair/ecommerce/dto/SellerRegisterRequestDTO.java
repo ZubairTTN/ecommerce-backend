@@ -13,25 +13,25 @@ import lombok.Setter;
 @Setter
 public class SellerRegisterRequestDTO extends BaseRegistrationDTO{
 
-    @NotBlank(message = "GST number is required")
+    @NotBlank(message = "{validation.gst.required}")
     @Pattern(
             regexp = "^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][A-Z0-9]{3}$",
-            message = "GST number has an invalid format"
+            message = "{validation.gst.invalid}"
     )
     private String gst;
 
-    @NotBlank(message = "Company name is required")
-    @Size(max = 30)
+    @NotBlank(message = "{validation.company-name.required}")
+    @Size(max = 30, message = "{validation.company-name.max}")
     private String companyName;
 
-    @NotBlank(message = "Company contact is required")
+    @NotBlank(message = "{validation.company-contact.required}")
     @Pattern(
             regexp = "^[0-9]{10}$",
-            message = "Company contact must contain exactly 10 digits"
+            message = "{validation.company-contact.invalid}"
     )
     private String companyContact;
 
-    @NotNull(message = "Address is required")
+    @NotNull(message = "{validation.address.required}")
     @Valid
     private AddressDTO address;
 }

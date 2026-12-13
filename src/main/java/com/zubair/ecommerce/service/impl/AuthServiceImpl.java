@@ -18,6 +18,8 @@ import com.zubair.ecommerce.entity.User;
 import com.zubair.ecommerce.enums.AddressType;
 import com.zubair.ecommerce.enums.RoleEnums;
 import com.zubair.ecommerce.exception.ApiException;
+import com.zubair.ecommerce.exception.IncorrectPasswordException;
+import com.zubair.ecommerce.service.MessageService;
 import com.zubair.ecommerce.repository.ActivationTokenRepository;
 import com.zubair.ecommerce.repository.AddressRepository;
 import com.zubair.ecommerce.repository.CustomerRepository;
@@ -37,6 +39,7 @@ import org.springframework.stereotype.Service;
 import com.zubair.ecommerce.dto.LoginResponseDTO;
 import com.zubair.ecommerce.util.JwtUtil;
 import org.springframework.security.core.Authentication;
+import org.springframework.security.core.AuthenticationException;
 import com.zubair.ecommerce.entity.PasswordResetToken;
 import com.zubair.ecommerce.repository.PasswordResetTokenRepository;
 import java.time.temporal.ChronoUnit;
@@ -55,6 +58,7 @@ import com.zubair.ecommerce.dto.ChangePasswordRequestDTO;
 @RequiredArgsConstructor
 public class AuthServiceImpl implements AuthService {
 
+    private final MessageService messageService;
     private final UserRepository userRepository;
     private final CustomerRepository customerRepository;
     private final RoleRepository roleRepository;
@@ -79,8 +83,11 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public ApiResponseDTO register(RegisterRequestDTO request) {
+        log.debug("Customer registration requested");
+
         if (!request.getPassword().equals(request.getConfirmPassword())) {
-            throw new ApiException("Passwords do not match", 400);
+            log.warn("Customer registration rejected: reason=password-confirmation-mismatch");
+            throw new ApiException(messageService.get("auth.passwords-mismatch"), 400);
         }
 
         String email = request.getEmail()
@@ -88,7 +95,8 @@ public class AuthServiceImpl implements AuthService {
                 .toLowerCase(Locale.ROOT);
 
         if (userRepository.existsByEmailIgnoreCase(email)) {
-            throw new ApiException("Email is already registered", 409);
+            log.warn("Customer registration rejected: reason=email-already-registered");
+            throw new ApiException(messageService.get("auth.email-exists"), 409);
         }
 
         Role customerRole = roleRepository
@@ -118,8 +126,14 @@ public class AuthServiceImpl implements AuthService {
 
         createActivationToken(user);
 
+        log.info(
+                "Customer registration prepared: userId={}, customerId={}, activationRequired=true",
+                user.getId(),
+                customer.getId()
+        );
+
         return new ApiResponseDTO(
-                "Customer account created. Activation is required.",
+                messageService.get("auth.customer-registered"),
                 201
         );
     }
@@ -127,8 +141,11 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional
     public ApiResponseDTO registerSeller(SellerRegisterRequestDTO request) {
+        log.debug("Seller registration requested");
+
         if (!request.getPassword().equals(request.getConfirmPassword())) {
-            throw new ApiException("Passwords do not match", 400);
+            log.warn("Seller registration rejected: reason=password-confirmation-mismatch");
+            throw new ApiException(messageService.get("auth.passwords-mismatch"), 400);
         }
 
         String email = request.getEmail()
@@ -142,16 +159,19 @@ public class AuthServiceImpl implements AuthService {
         String companyName = request.getCompanyName().trim();
 
         if (userRepository.existsByEmailIgnoreCase(email)) {
-            throw new ApiException("Email is already registered", 409);
+            log.warn("Seller registration rejected: reason=email-already-registered");
+            throw new ApiException(messageService.get("auth.email-exists"), 409);
         }
 
         if (sellerRepository.existsByGstIgnoreCase(gst)) {
-            throw new ApiException("GST number is already registered", 409);
+            log.warn("Seller registration rejected: reason=gst-already-registered");
+            throw new ApiException(messageService.get("auth.seller-gst-exists"), 409);
         }
 
         if (sellerRepository.existsByCompanyNameIgnoreCase(companyName)) {
+            log.warn("Seller registration rejected: reason=company-name-already-registered");
             throw new ApiException(
-                    "Company name is already registered",
+                    messageService.get("auth.seller-company-exists"),
                     409
             );
         }
@@ -159,8 +179,9 @@ public class AuthServiceImpl implements AuthService {
         AddressDTO addressRequest = request.getAddress();
 
         if (addressRequest.getLabel() != AddressType.OFFICE) {
+            log.warn("Seller registration rejected: reason=office-address-required");
             throw new ApiException(
-                    "Seller address must use OFFICE label",
+                    messageService.get("auth.seller-office-required"),
                     400
             );
         }
@@ -206,8 +227,14 @@ public class AuthServiceImpl implements AuthService {
 
         emailService.sendSellerRegistrationEmail(user.getEmail());
 
+        log.info(
+                "Seller registration prepared: userId={}, sellerId={}, adminApprovalRequired=true",
+                user.getId(),
+                seller.getId()
+        );
+
         return new ApiResponseDTO(
-                "Seller registered successfully. Admin approval is required.",
+                messageService.get("auth.seller-registered"),
                 201
         );
     }
@@ -215,13 +242,17 @@ public class AuthServiceImpl implements AuthService {
     @Override
     @Transactional(dontRollbackOn = BadCredentialsException.class)
     public LoginResponseDTO login(LoginRequestDTO request) {
+        log.debug("Login requested");
+
         String email = request.getEmail()
                 .trim()
                 .toLowerCase(Locale.ROOT);
 
         User user = userRepository.findByEmailIgnoreCase(email)
-                .orElseThrow(() ->
-                        new BadCredentialsException("Authentication failed"));
+                .orElseThrow(() -> {
+                    log.warn("Login rejected: reason=user-not-found");
+                    return new BadCredentialsException("Authentication failed");
+                });
 
         try {
             authenticationManager.authenticate(
@@ -255,8 +286,20 @@ public class AuthServiceImpl implements AuthService {
 
                     emailService.sendAccountLockedEmail(user.getEmail());
                 }
+            } else {
+                log.warn(
+                        "Password authentication failed: userId={}, role=ROLE_ADMIN",
+                        user.getId()
+                );
             }
 
+            throw new IncorrectPasswordException();
+        } catch (AuthenticationException exception) {
+            log.warn(
+                    "Authentication rejected: userId={}, reason={}",
+                    user.getId(),
+                    exception.getClass().getSimpleName()
+            );
             throw exception;
         }
 
@@ -285,23 +328,23 @@ public class AuthServiceImpl implements AuthService {
             accessClaims = jwtUtil.parseAccessToken(accessToken);
             refreshClaims = jwtUtil.parseRefreshToken(refreshToken);
         } catch (JwtException | IllegalArgumentException exception) {
-            throw new ApiException("Invalid or expired token", 401);
+            throw new ApiException(messageService.get("auth.token-invalid"), 401);
         }
 
         String refreshTokenId = refreshClaims.getId();
 
         if (refreshTokenId == null || refreshTokenId.isBlank()) {
-            throw new ApiException("Invalid refresh token", 401);
+            throw new ApiException(messageService.get("auth.refresh-invalid"), 401);
         }
 
         RefreshToken storedToken = refreshTokenRepository
                 .findByTokenId(refreshTokenId)
                 .orElseThrow(() ->
-                        new ApiException("Refresh token is not recognized", 401));
+                        new ApiException(messageService.get("auth.refresh-unrecognized"), 401));
 
         if (storedToken.isRevoked()
                 || !storedToken.getExpiresAt().isAfter(Instant.now())) {
-            throw new ApiException("Refresh token is revoked or expired", 401);
+            throw new ApiException(messageService.get("auth.refresh-expired"), 401);
         }
 
         if (!storedToken.getUser().getId().equals(userId)
@@ -310,7 +353,7 @@ public class AuthServiceImpl implements AuthService {
                 || !userId.toString().equals(
                 accessClaims.get("userId", String.class))
                 || !storedToken.getAccessTokenJti().equals(accessClaims.getId())) {
-            throw new ApiException("Tokens do not belong to this session", 401);
+            throw new ApiException(messageService.get("auth.session-mismatch"), 401);
         }
 
         storedToken.setRevoked(true);
@@ -320,7 +363,7 @@ public class AuthServiceImpl implements AuthService {
                 userId
         );
 
-        return new ApiResponseDTO("Logged out successfully", 200);
+        return new ApiResponseDTO(messageService.get("auth.logged-out"), 200);
     }
 
     @Override

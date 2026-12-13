@@ -11,10 +11,10 @@ import lombok.Setter;
 @Setter
 public class RegisterRequestDTO extends BaseRegistrationDTO{
 
-    @NotBlank(message = "Phone number is required")
+    @NotBlank(message = "{validation.phone.required}")
     @Pattern(
             regexp = "^[0-9]{10}$",
-            message = "Phone number must contain exactly 10 digits"
+            message = "{validation.phone.invalid}"
     )
     private String phoneNumber;
 }

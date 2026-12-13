@@ -75,4 +75,10 @@ The lock does not check or deduct stock itself. Our service will do those operat
     Optional<ProductVariations> findByIdForUpdate(
             @Param("variationId") UUID variationId
     );
+
+
+    Optional<ProductVariations> findByIdAndProduct_IdAndIsActiveTrue(
+            UUID variationId,
+            UUID productId
+    );
 }

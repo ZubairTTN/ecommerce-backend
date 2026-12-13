@@ -6,6 +6,7 @@ import com.zubair.ecommerce.enums.AddressType;
 import com.zubair.ecommerce.exception.ApiException;
 import com.zubair.ecommerce.repository.*;
 import com.zubair.ecommerce.service.AdminService;
+import com.zubair.ecommerce.service.MessageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -34,6 +35,7 @@ public class AdminServiceImpl implements AdminService {
             "createdDate", "user.createdDate"
     );
 
+    private final MessageService messageService;
     private final CustomerRepository customerRepository;
     private final SellerRepository sellerRepository;
     private final UserRepository userRepository;
@@ -338,7 +340,7 @@ public class AdminServiceImpl implements AdminService {
         String normalizedName = name.strip();
 
         if (categoryRepository.existsByNameIgnoreCaseAndIsDeletedFalse(normalizedName)) {
-            throw new ApiException("Category name already exists", 409);
+            throw new ApiException(messageService.get("category.name-exists"), 409);
         }
 
         Category parent = null;
@@ -346,11 +348,11 @@ public class AdminServiceImpl implements AdminService {
         if (parentId != null) {
             parent = categoryRepository.findByIdAndIsDeletedFalse(parentId)
                     .orElseThrow(() ->
-                            new ApiException("Parent category not found", 404));
+                            new ApiException(messageService.get("category.parent-not-found"), 404));
 
             if (!parent.getFieldValues().isEmpty()) {
                 throw new ApiException(
-                        "Cannot add a child to a category containing metadata values",
+                        messageService.get("category.parent-has-metadata"),
                         400
                 );
             }
@@ -358,7 +360,7 @@ public class AdminServiceImpl implements AdminService {
             if (productRepository
                     .existsByCategory_IdAndIsDeletedFalse(parentId)) {
                 throw new ApiException(
-                        "Cannot add a child to a category containing products",
+                        messageService.get("category.parent-has-products"),
                         400
                 );
             }

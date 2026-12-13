@@ -14,30 +14,29 @@ import lombok.Setter;
 @NoArgsConstructor
 public abstract class BaseRegistrationDTO {
 
-    @NotBlank(message = "Email is required")
-    @Email(message = "Email must be valid")
+    @NotBlank(message = "{validation.email.required}")
+    @Email(message = "{validation.email.invalid}")
     private String email;
 
-    @NotBlank(message = "Password is required")
-    @Size(min = 8, max = 15, message = "Password must contain 8–15 characters")
+    @NotBlank(message = "{validation.password.required}")
+    @Size(min = 8, max = 15, message = "{validation.password.length}")
     @Pattern(
             regexp = "^(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9\\s])\\S+$",
-            message = "Password must contain uppercase, lowercase, a digit, "
-                    + "and a special character, with no whitespace"
+            message = "{validation.password.complexity}"
     )
     private String password;
 
-    @NotBlank(message = "Confirm password is required")
+    @NotBlank(message = "{validation.confirm-password.required}")
     private String confirmPassword;
 
-    @NotBlank(message = "First name is required")
-    @Size(max = 30)
+    @NotBlank(message = "{validation.first-name.required}")
+    @Size(max = 30, message = "{validation.name.max}")
     private String firstName;
 
-    @Size(max = 30)
+    @Size(max = 30, message = "{validation.name.max}")
     private String middleName;
 
-    @NotBlank(message = "Last name is required")
-    @Size(max = 30)
+    @NotBlank(message = "{validation.last-name.required}")
+    @Size(max = 30, message = "{validation.name.max}")
     private String lastName;
 }

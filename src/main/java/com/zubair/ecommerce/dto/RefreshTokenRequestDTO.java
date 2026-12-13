@@ -10,6 +10,6 @@ import lombok.Setter;
 @NoArgsConstructor
 public class RefreshTokenRequestDTO {
 
-    @NotBlank(message = "Refresh token is required")
+    @NotBlank(message = "{validation.refresh-token.required}")
     private String refreshToken;
 }

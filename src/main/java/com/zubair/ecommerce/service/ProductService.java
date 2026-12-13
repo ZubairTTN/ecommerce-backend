@@ -118,4 +118,9 @@ public interface ProductService {
     );
 
     CategoryFilterResponseDTO getCategoryFilters(UUID categoryId);
+
+    Resource getVariationPrimaryImageForCustomer(
+            UUID productId,
+            UUID variationId
+    );
 }

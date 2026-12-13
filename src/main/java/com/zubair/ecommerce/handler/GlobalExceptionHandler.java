@@ -4,6 +4,14 @@ package com.zubair.ecommerce.handler;
 import com.zubair.ecommerce.dto.ApiResponseDTO;
 import com.zubair.ecommerce.exception.ApiException;
 import lombok.extern.slf4j.Slf4j;
+import lombok.RequiredArgsConstructor;
+import com.zubair.ecommerce.exception.IncorrectPasswordException;
+import com.zubair.ecommerce.service.MessageService;
+import org.springframework.security.authentication.DisabledException;
+import org.springframework.security.authentication.LockedException;
+import org.springframework.security.authentication.AccountExpiredException;
+import org.springframework.security.authentication.CredentialsExpiredException;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -19,8 +27,11 @@ import org.springframework.security.core.AuthenticationException;
 import java.util.stream.Collectors;
 
 @Slf4j
+@RequiredArgsConstructor
 @RestControllerAdvice /* Provides centralized exception handling with response-body serialization. Serialization: Java Object → JSON, Deserialization: JSON → Java Object*/
 public class GlobalExceptionHandler {
+
+    private final MessageService messageService;
 
     @ExceptionHandler(ApiException.class) /* @ExceptionHandler tells spring whenever this particular type of exception occurs during request processing, use the following method to handle it. */
     public ResponseEntity<ApiResponseDTO> handleApiException(ApiException exception)
@@ -55,17 +66,42 @@ public class GlobalExceptionHandler {
         return ResponseEntity
                 .status(409)
                 .body(new ApiResponseDTO(
-                        "The request conflicts with stored data",
+                        messageService.get("common.data-conflict"),
                         409
                 ));
     }
 
     @ExceptionHandler(AuthenticationException.class)
-    public ResponseEntity<ApiResponseDTO> handleAuthenticationException(AuthenticationException exception)
-    {
-        return ResponseEntity
-                .status(401)
-                .body(new ApiResponseDTO("Authentication failed", 401));
+    public ResponseEntity<ApiResponseDTO> handleAuthenticationException(
+            AuthenticationException exception
+    ) {
+        String key = "auth.failed";
+
+        if (exception instanceof IncorrectPasswordException) {
+            key = "auth.password-incorrect";
+        } else if (exception instanceof DisabledException) {
+            key = "auth.account-disabled";
+        } else if (exception instanceof LockedException) {
+            key = "auth.account-locked";
+        } else if (exception instanceof AccountExpiredException) {
+            key = "auth.account-expired";
+        } else if (exception instanceof CredentialsExpiredException) {
+            key = "auth.credentials-expired";
+        }
+
+        return ResponseEntity.status(401)
+                .body(new ApiResponseDTO(messageService.get(key), 401));
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiResponseDTO> handleUnreadableRequest(
+            HttpMessageNotReadableException exception
+    ) {
+        return ResponseEntity.badRequest()
+                .body(new ApiResponseDTO(
+                        messageService.get("validation.request.invalid"),
+                        400
+                ));
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)

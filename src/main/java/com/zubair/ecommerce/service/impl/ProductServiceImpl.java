@@ -1340,6 +1340,44 @@ public class ProductServiceImpl implements ProductService {
         );
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public Resource getVariationPrimaryImageForCustomer(
+            UUID productId,
+            UUID variationId
+    ) {
+        productRepository
+                .findByIdAndIsDeletedFalseAndIsActiveTrue(productId)
+                .orElseThrow(() ->
+                        new ApiException(
+                                messageService.get("product.not-found"),
+                                404
+                        ));
+
+        ProductVariations variation = variationsRepository
+                .findByIdAndProduct_IdAndIsActiveTrue(
+                        variationId,
+                        productId
+                )
+                .orElseThrow(() ->
+                        new ApiException(
+                                messageService.get("variation.not-found"),
+                                404
+                        ));
+
+        log.debug(
+                "Customer reading primary image: productId={}, variationId={}",
+                productId,
+                variationId
+        );
+
+        return imageUploadService.getVariationImage(
+                productId,
+                variationId,
+                variation.getPrimaryImageName()
+        );
+    }
+
 
 
 

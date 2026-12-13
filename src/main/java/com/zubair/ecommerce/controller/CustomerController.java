@@ -8,7 +8,10 @@ import com.zubair.ecommerce.service.ProductService;
 import com.zubair.ecommerce.service.impl.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
+import org.springframework.core.io.Resource;
 import org.springframework.data.domain.Page;
+import org.springframework.http.CacheControl;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -393,6 +396,26 @@ public class CustomerController {
                         variationId
                 )
         );
+    }
+
+    @Operation(summary = "View an available variation's primary image")
+    @GetMapping(
+            "/products/{productId}/variations/{variationId}/primary-image"
+    )
+    public ResponseEntity<Resource> getVariationPrimaryImage(
+            @PathVariable("productId") UUID productId,
+            @PathVariable("variationId") UUID variationId
+    ) {
+        Resource image = productService
+                .getVariationPrimaryImageForCustomer(
+                        productId,
+                        variationId
+                );
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .cacheControl(CacheControl.noStore())
+                .body(image);
     }
 
 

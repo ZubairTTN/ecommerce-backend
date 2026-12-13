@@ -13,10 +13,10 @@ import java.util.UUID;
 @NoArgsConstructor
 public class CategoryRequestDTO {
 
-    @NotBlank(message = "Category name is required")
+    @NotBlank(message = "{validation.category-name.required}")
     @Size(
             max = 40,
-            message = "Category name must not exceed 40 characters"
+            message = "{validation.category-name.max}"
     )
     private String name;
 
