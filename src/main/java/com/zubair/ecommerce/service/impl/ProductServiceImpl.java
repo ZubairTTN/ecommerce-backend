@@ -1346,24 +1346,10 @@ public class ProductServiceImpl implements ProductService {
             UUID productId,
             UUID variationId
     ) {
-        productRepository
-                .findByIdAndIsDeletedFalseAndIsActiveTrue(productId)
-                .orElseThrow(() ->
-                        new ApiException(
-                                messageService.get("product.not-found"),
-                                404
-                        ));
-
-        ProductVariations variation = variationsRepository
-                .findByIdAndProduct_IdAndIsActiveTrue(
-                        variationId,
-                        productId
-                )
-                .orElseThrow(() ->
-                        new ApiException(
-                                messageService.get("variation.not-found"),
-                                404
-                        ));
+        ProductVariations variation = getCustomerVisibleVariation(
+                productId,
+                variationId
+        );
 
         log.debug(
                 "Customer reading primary image: productId={}, variationId={}",
@@ -1378,7 +1364,81 @@ public class ProductServiceImpl implements ProductService {
         );
     }
 
+    private ProductVariations getCustomerVisibleVariation(
+            UUID productId,
+            UUID variationId
+    ) {
+        productRepository
+                .findByIdAndIsDeletedFalseAndIsActiveTrue(productId)
+                .orElseThrow(() ->
+                        new ApiException(
+                                messageService.get("product.not-found"),
+                                404
+                        ));
 
+        return variationsRepository
+                .findByIdAndProduct_IdAndIsActiveTrue(
+                        variationId,
+                        productId
+                )
+                .orElseThrow(() ->
+                        new ApiException(
+                                messageService.get("variation.not-found"),
+                                404
+                        ));
+    }
 
+    @Override
+    @Transactional(readOnly = true)
+    public List<String> getSecondaryImageNamesForCustomer(
+            UUID productId,
+            UUID variationId
+    ) {
+        getCustomerVisibleVariation(productId, variationId);
+
+        List<String> filenames = imageUploadService
+                .getSecondaryImageNames(productId, variationId);
+
+        log.debug(
+                "Customer secondary images listed: productId={}, variationId={}, count={}",
+                productId,
+                variationId,
+                filenames.size()
+        );
+
+        return filenames;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Resource getSecondaryImageForCustomer(
+            UUID productId,
+            UUID variationId,
+            String filename
+    ) {
+        getCustomerVisibleVariation(productId, variationId);
+
+        List<String> secondaryImages = imageUploadService
+                .getSecondaryImageNames(productId, variationId);
+
+        if (!secondaryImages.contains(filename)) {
+            throw new ApiException(
+                    messageService.get("image.secondary-not-found"),
+                    404
+            );
+        }
+
+        log.debug(
+                "Customer reading secondary image: productId={}, variationId={}",
+                productId,
+                variationId
+        );
+
+        return imageUploadService.getVariationImage(
+                productId,
+                variationId,
+                filename
+        );
+    }
 
 }

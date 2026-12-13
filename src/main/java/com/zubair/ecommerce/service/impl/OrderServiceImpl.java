@@ -15,7 +15,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
+import java.math.RoundingMode;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.HashSet;
@@ -397,6 +397,9 @@ public class OrderServiceImpl implements OrderService {
                         order.getCustomerAddressLabel()
                 );
 
+        BigDecimal netAmountPaid = order.getAmountPaid()
+                .subtract(order.getAmountRefunded());
+
         return new OrderResponseDTO(
                 order.getId(),
                 order.getCreatedDate(),
@@ -404,7 +407,9 @@ public class OrderServiceImpl implements OrderService {
                 totalAmount,
                 order.getAmountPaid(),
                 deliveryAddress,
-                items
+                items,
+                order.getAmountRefunded(),
+                netAmountPaid
         );
     }
 
@@ -443,7 +448,11 @@ public class OrderServiceImpl implements OrderService {
                 item.getPrice(),
                 lineTotal,
                 history,
-                item.getCurrentStatus()
+                item.getCurrentStatus(),
+                item.getAmountCollected(),
+                item.getAmountRefunded(),
+                item.getRefundReference(),
+                item.getRefundedAt()
         );
     }
 
@@ -948,6 +957,13 @@ public class OrderServiceImpl implements OrderService {
             case ORDER_SHIPPED ->
                     targetStatus == OrderStatusType.DELIVERED;
 
+            case DELIVERED, RETURN_REJECTED ->
+                    targetStatus == OrderStatusType.CLOSED;
+
+            case CANCELLED, ORDER_REJECTED ->
+                    targetStatus == OrderStatusType.CLOSED
+                            || targetStatus == OrderStatusType.REFUND_INITIATED;
+
             case RETURN_REQUESTED ->
                     targetStatus == OrderStatusType.RETURN_APPROVED
                             || targetStatus == OrderStatusType.RETURN_REJECTED;
@@ -958,6 +974,17 @@ public class OrderServiceImpl implements OrderService {
             case PICK_UP_INITIATED ->
                     targetStatus == OrderStatusType.PICK_UP_COMPLETED;
 
+            case PICK_UP_COMPLETED ->
+                    targetStatus == OrderStatusType.REFUND_INITIATED;
+
+            case REFUND_INITIATED ->
+                    targetStatus == OrderStatusType.REFUND_COMPLETED;
+
+            case REFUND_COMPLETED ->
+                    targetStatus == OrderStatusType.CLOSED;
+
+            case CLOSED -> false;
+
             default -> false;
         };
 
@@ -966,6 +993,33 @@ public class OrderServiceImpl implements OrderService {
                     messageService.get("order.invalid-transition"),
                     400
             );
+        }
+
+        boolean refundAction =
+                targetStatus == OrderStatusType.REFUND_INITIATED
+                        || targetStatus == OrderStatusType.REFUND_COMPLETED;
+
+        if (refundAction && !admin) {
+            throw new ApiException(
+                    messageService.get("order.refund-admin-required"),
+                    403
+            );
+        }
+
+        if (targetStatus == OrderStatusType.REFUND_INITIATED) {
+            validateRefundInitiation(item);
+        }
+
+        if (targetStatus == OrderStatusType.REFUND_COMPLETED) {
+            completeOrderItemRefund(item, request);
+        }
+
+        if (targetStatus == OrderStatusType.DELIVERED) {
+            recordCodCollection(item);
+        }
+
+        if (targetStatus == OrderStatusType.CLOSED) {
+            validateOrderItemClosure(item, currentStatus);
         }
 
         boolean shouldRestoreStock =
@@ -1007,6 +1061,299 @@ public class OrderServiceImpl implements OrderService {
         return new ApiResponseDTO(
                 messageService.get("order.status-updated"),
                 200
+        );
+    }
+
+    private void recordCodCollection(OrderProduct item) {
+
+        Orders purchase = ordersRepository
+                .findByIdForUpdate(item.getOrder().getId())
+                .orElseThrow(() ->
+                        new ApiException(
+                                messageService.get("order.not-found"),
+                                404
+                        ));
+
+        if (purchase.getPaymentMethod() != PaymentMethod.COD) {
+            throw new ApiException(
+                    messageService.get("order.cod-required"),
+                    400
+            );
+        }
+
+        BigDecimal alreadyCollected = item.getAmountCollected();
+
+        if (alreadyCollected == null
+                || alreadyCollected.signum() < 0) {
+            throw new ApiException(
+                    messageService.get("order.payment-invalid"),
+                    409
+            );
+        }
+
+        if (alreadyCollected.signum() > 0) {
+            throw new ApiException(
+                    messageService.get("order.collection-already-recorded"),
+                    409
+            );
+        }
+
+        if (item.getQuantity() == null
+                || item.getQuantity() <= 0
+                || item.getPrice() == null
+                || item.getPrice().signum() < 0
+                || purchase.getAmountPaid() == null
+                || purchase.getAmountPaid().signum() < 0) {
+            throw new ApiException(
+                    messageService.get("order.payment-invalid"),
+                    409
+            );
+        }
+
+        BigDecimal collectionAmount;
+        BigDecimal updatedAmountPaid;
+
+        try {
+            collectionAmount = item.getPrice()
+                    .multiply(BigDecimal.valueOf(item.getQuantity()))
+                    .setScale(2, RoundingMode.UNNECESSARY);
+
+            updatedAmountPaid = purchase.getAmountPaid()
+                    .add(collectionAmount)
+                    .setScale(2, RoundingMode.UNNECESSARY);
+
+        } catch (ArithmeticException exception) {
+            throw new ApiException(
+                    messageService.get("order.payment-invalid"),
+                    409
+            );
+        }
+
+        BigDecimal maximumAmount =
+                new BigDecimal("99999999999999999.99");
+
+        if (collectionAmount.compareTo(maximumAmount) > 0
+                || updatedAmountPaid.compareTo(maximumAmount) > 0) {
+            throw new ApiException(
+                    messageService.get("order.payment-invalid"),
+                    409
+            );
+        }
+
+        item.setAmountCollected(collectionAmount);
+        purchase.setAmountPaid(updatedAmountPaid);
+
+        log.debug(
+                "COD collection prepared: orderId={}, itemId={}, "
+                        + "collectionAmount={}, updatedAmountPaid={}",
+                purchase.getId(),
+                item.getId(),
+                collectionAmount,
+                updatedAmountPaid
+        );
+    }
+
+    private void validateOrderItemClosure(
+            OrderProduct item,
+            OrderStatusType currentStatus
+    ) {
+        BigDecimal collected = item.getAmountCollected();
+        BigDecimal refunded = item.getAmountRefunded();
+
+        if (collected == null
+                || collected.signum() < 0
+                || refunded == null
+                || refunded.signum() < 0
+                || refunded.compareTo(collected) > 0
+                || item.getPrice() == null
+                || item.getPrice().signum() < 0
+                || item.getQuantity() == null
+                || item.getQuantity() <= 0) {
+            throw new ApiException(
+                    messageService.get("order.payment-invalid"),
+                    409
+            );
+        }
+
+        BigDecimal itemTotal = item.getPrice()
+                .multiply(BigDecimal.valueOf(item.getQuantity()));
+
+        if (collected.compareTo(itemTotal) > 0) {
+            throw new ApiException(
+                    messageService.get("order.payment-invalid"),
+                    409
+            );
+        }
+
+        boolean customerKeepsItem =
+                currentStatus == OrderStatusType.DELIVERED
+                        || currentStatus == OrderStatusType.RETURN_REJECTED;
+
+        if (customerKeepsItem) {
+
+            if (collected.compareTo(itemTotal) != 0
+                    || refunded.signum() != 0) {
+                throw new ApiException(
+                        messageService.get("order.collection-required"),
+                        409
+                );
+            }
+
+        } else if (currentStatus == OrderStatusType.REFUND_COMPLETED) {
+
+            if (collected.signum() == 0
+                    || refunded.compareTo(collected) != 0
+                    || item.getRefundReference() == null
+                    || item.getRefundReference().isBlank()
+                    || item.getRefundedAt() == null) {
+                throw new ApiException(
+                        messageService.get("order.payment-invalid"),
+                        409
+                );
+            }
+
+        } else if (collected.signum() != 0
+                || refunded.signum() != 0) {
+
+            throw new ApiException(
+                    messageService.get("order.refund-required-before-close"),
+                    409
+            );
+        }
+    }
+
+    private void validateRefundInitiation(OrderProduct item) {
+
+        BigDecimal collected = item.getAmountCollected();
+
+        BigDecimal refunded = item.getAmountRefunded();
+
+        if (refunded == null || refunded.signum() < 0) {
+            throw new ApiException(
+                    messageService.get("order.payment-invalid"),
+                    409
+            );
+        }
+
+        if (refunded.signum() > 0
+                || item.getRefundReference() != null
+                || item.getRefundedAt() != null) {
+            throw new ApiException(
+                    messageService.get("order.refund-already-recorded"),
+                    409
+            );
+        }
+
+        if (collected == null
+                || collected.signum() < 0
+                || item.getPrice() == null
+                || item.getPrice().signum() < 0
+                || item.getQuantity() == null
+                || item.getQuantity() <= 0) {
+            throw new ApiException(
+                    messageService.get("order.payment-invalid"),
+                    409
+            );
+        }
+
+        if (collected.signum() == 0) {
+            throw new ApiException(
+                    messageService.get("order.no-refundable-payment"),
+                    409
+            );
+        }
+
+        BigDecimal itemTotal = item.getPrice()
+                .multiply(BigDecimal.valueOf(item.getQuantity()));
+
+        if (collected.compareTo(itemTotal) > 0) {
+            throw new ApiException(
+                    messageService.get("order.payment-invalid"),
+                    409
+            );
+        }
+
+        log.debug(
+                "Refund initiation validated: itemId={}, amountCollected={}",
+                item.getId(),
+                collected
+        );
+    }
+
+    private void completeOrderItemRefund(
+            OrderProduct item,
+            UpdateOrderStatusRequestDTO request
+    ) {
+        validateRefundInitiation(item);
+
+        String reference = request.getRefundReference();
+
+        if (reference == null || reference.isBlank()) {
+            throw new ApiException(
+                    messageService.get("order.refund-reference-required"),
+                    400
+            );
+        }
+
+        reference = reference.strip();
+
+        if (reference.length() > 128) {
+            throw new ApiException(
+                    messageService.get("order.refund-reference-invalid"),
+                    400
+            );
+        }
+
+        Orders purchase = ordersRepository
+                .findByIdForUpdate(item.getOrder().getId())
+                .orElseThrow(() ->
+                        new ApiException(
+                                messageService.get("order.not-found"),
+                                404
+                        ));
+
+        BigDecimal paid = purchase.getAmountPaid();
+        BigDecimal orderRefunded = purchase.getAmountRefunded();
+
+        if (paid == null
+                || paid.signum() < 0
+                || orderRefunded == null
+                || orderRefunded.signum() < 0
+                || orderRefunded.compareTo(paid) > 0) {
+            throw new ApiException(
+                    messageService.get("order.payment-invalid"),
+                    409
+            );
+        }
+
+        BigDecimal refundAmount = item.getAmountCollected();
+
+        BigDecimal updatedOrderRefunded =
+                orderRefunded.add(refundAmount);
+
+        if (updatedOrderRefunded.compareTo(paid) > 0
+                || updatedOrderRefunded.compareTo(
+                new BigDecimal("99999999999999999.99")
+        ) > 0) {
+            throw new ApiException(
+                    messageService.get("order.payment-invalid"),
+                    409
+            );
+        }
+
+        item.setAmountRefunded(refundAmount);
+        item.setRefundReference(reference);
+        item.setRefundedAt(LocalDateTime.now());
+
+        purchase.setAmountRefunded(updatedOrderRefunded);
+
+        log.debug(
+                "Refund completion prepared: orderId={}, itemId={}, "
+                        + "refundAmount={}, updatedOrderRefunded={}",
+                purchase.getId(),
+                item.getId(),
+                refundAmount,
+                updatedOrderRefunded
         );
     }
 }

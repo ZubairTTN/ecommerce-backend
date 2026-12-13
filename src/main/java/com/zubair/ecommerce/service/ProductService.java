@@ -123,4 +123,15 @@ public interface ProductService {
             UUID productId,
             UUID variationId
     );
+
+    List<String> getSecondaryImageNamesForCustomer(
+            UUID productId,
+            UUID variationId
+    );
+
+    Resource getSecondaryImageForCustomer(
+            UUID productId,
+            UUID variationId,
+            String filename
+    );
 }

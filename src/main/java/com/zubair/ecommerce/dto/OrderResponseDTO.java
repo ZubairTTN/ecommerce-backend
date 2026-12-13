@@ -23,4 +23,7 @@ public class OrderResponseDTO {
     private AddressResponseDTO deliveryAddress;
 
     private List<OrderItemResponseDTO> items;
+
+    private BigDecimal amountRefunded;
+    private BigDecimal netAmountPaid;
 }

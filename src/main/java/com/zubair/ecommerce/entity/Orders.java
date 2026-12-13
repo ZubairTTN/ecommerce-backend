@@ -31,10 +31,19 @@ public class Orders extends ApplicationAudit {
     @Column(
             name = "amount_paid",
             nullable = false,
-            precision = 12,
+            precision = 19,
             scale = 2
     )
     private BigDecimal amountPaid;
+
+    @Column(
+            name = "amount_refunded",
+            nullable = false,
+            precision = 19,
+            scale = 2,
+            columnDefinition = "decimal(19,2) default 0"
+    )
+    private BigDecimal amountRefunded = new BigDecimal("0.00");
 
     @Enumerated(EnumType.STRING)
     @Column(name = "payment_method", nullable = false, length = 30)

@@ -5,6 +5,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -24,4 +25,9 @@ public class OrderItemResponseDTO {
     private List<OrderStatusResponseDTO> statusHistory;
 
     private OrderStatusType currentStatus;
+
+    private BigDecimal amountCollected;
+    private BigDecimal amountRefunded;
+    private String refundReference;
+    private LocalDateTime refundedAt;
 }

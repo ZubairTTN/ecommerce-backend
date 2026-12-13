@@ -8,6 +8,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -36,6 +37,34 @@ public class OrderProduct extends ApplicationAudit {
 
     @Column(nullable = false, precision = 12, scale = 2)
     private BigDecimal price;
+
+    @Column(
+            name = "amount_collected",
+            nullable = false,
+            precision = 19,
+            scale = 2,
+            columnDefinition = "decimal(19,2) default 0"
+    )
+    private BigDecimal amountCollected = new BigDecimal("0.00");
+
+    @Column(
+            name = "amount_refunded",
+            nullable = false,
+            precision = 19,
+            scale = 2,
+            columnDefinition = "decimal(19,2) default 0"
+    )
+    private BigDecimal amountRefunded = new BigDecimal("0.00");
+
+    @Column(
+            name = "refund_reference",
+            length = 128,
+            unique = true
+    )
+    private String refundReference;
+
+    @Column(name = "refunded_at")
+    private LocalDateTime refundedAt;
 
     @OneToMany(mappedBy = "orderProduct")
     @OrderBy("transitionDate ASC, id ASC")

@@ -4,6 +4,7 @@ import com.zubair.ecommerce.dto.ApiResponseDTO;
 import org.springframework.core.io.Resource;
 import org.springframework.web.multipart.MultipartFile;
 
+import java.util.List;
 import java.util.UUID;
 
 public interface ImageUploadService {
@@ -31,6 +32,11 @@ public interface ImageUploadService {
             UUID productId,
             UUID variationId,
             String filename
+    );
+
+    List<String> getSecondaryImageNames(
+            UUID productId,
+            UUID variationId
     );
 
 }

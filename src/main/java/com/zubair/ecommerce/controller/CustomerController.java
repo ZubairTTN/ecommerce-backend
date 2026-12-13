@@ -418,5 +418,42 @@ public class CustomerController {
                 .body(image);
     }
 
+    @Operation(summary = "List an available variation's secondary images")
+    @GetMapping(
+            "/products/{productId}/variations/{variationId}/secondary-images"
+    )
+    public ResponseEntity<List<String>> getSecondaryImages(
+            @PathVariable("productId") UUID productId,
+            @PathVariable("variationId") UUID variationId
+    ) {
+        return ResponseEntity.ok(
+                productService.getSecondaryImageNamesForCustomer(
+                        productId,
+                        variationId
+                )
+        );
+    }
+
+    @Operation(summary = "View an available variation's secondary image")
+    @GetMapping(
+            "/products/{productId}/variations/{variationId}/secondary-images/{filename}"
+    )
+    public ResponseEntity<Resource> getSecondaryImage(
+            @PathVariable("productId") UUID productId,
+            @PathVariable("variationId") UUID variationId,
+            @PathVariable("filename") String filename
+    ) {
+        Resource image = productService.getSecondaryImageForCustomer(
+                productId,
+                variationId,
+                filename
+        );
+
+        return ResponseEntity.ok()
+                .contentType(MediaType.IMAGE_PNG)
+                .cacheControl(CacheControl.noStore())
+                .body(image);
+    }
+
 
 }

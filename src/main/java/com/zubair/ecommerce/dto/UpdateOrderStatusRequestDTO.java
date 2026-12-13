@@ -20,4 +20,10 @@ public class UpdateOrderStatusRequestDTO {
 
     @Size(max = 500, message = "Notes cannot exceed 500 characters")
     private String notes;
+
+    @Size(
+            max = 128,
+            message = "Refund reference cannot exceed 128 characters"
+    )
+    private String refundReference;
 }
