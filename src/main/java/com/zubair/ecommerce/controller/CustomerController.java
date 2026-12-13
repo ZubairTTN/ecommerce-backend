@@ -1,10 +1,7 @@
 package com.zubair.ecommerce.controller;
 
 import com.zubair.ecommerce.dto.*;
-import com.zubair.ecommerce.service.CartService;
-import com.zubair.ecommerce.service.CustomerService;
-import com.zubair.ecommerce.service.OrderService;
-import com.zubair.ecommerce.service.ProductService;
+import com.zubair.ecommerce.service.*;
 import com.zubair.ecommerce.service.impl.CustomUserDetails;
 import io.swagger.v3.oas.annotations.Operation;
 import lombok.RequiredArgsConstructor;
@@ -30,6 +27,7 @@ public class CustomerController {
     private final ProductService productService;
     private final CartService cartService;
     private final OrderService orderService;
+    private final ProductReviewService productReviewService;
 
     @Operation(summary = "View my customer profile")
     @GetMapping("/profile")
@@ -453,6 +451,40 @@ public class CustomerController {
                 .contentType(MediaType.IMAGE_PNG)
                 .cacheControl(CacheControl.noStore())
                 .body(image);
+    }
+
+    @Operation(summary = "Add a product review")
+    @PostMapping("/products/{productId}/reviews")
+    public ResponseEntity<ApiResponseDTO> addProductReview(
+            @AuthenticationPrincipal CustomUserDetails userDetails,
+            @PathVariable("productId") UUID productId,
+            @Valid @RequestBody ProductReviewRequestDTO request
+    ) {
+        ApiResponseDTO response = productReviewService.addReview(
+                userDetails.getUserId(),
+                productId,
+                request
+        );
+
+        return ResponseEntity
+                .status(response.getStatus())
+                .body(response);
+    }
+
+    @Operation(summary = "View product reviews")
+    @GetMapping("/products/{productId}/reviews")
+    public ResponseEntity<Page<ProductReviewResponseDTO>> getProductReviews(
+            @PathVariable("productId") UUID productId,
+            @RequestParam(defaultValue = "0") int pageNumber,
+            @RequestParam(defaultValue = "10") int pageSize
+    ) {
+        return ResponseEntity.ok(
+                productReviewService.getReviews(
+                        productId,
+                        pageNumber,
+                        pageSize
+                )
+        );
     }
 
 

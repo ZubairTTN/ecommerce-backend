@@ -10,7 +10,22 @@ import lombok.Setter;
 
 import java.util.UUID;
 
+/* combination of customer and product must be unique
+Customer A + Product X → allowed
+Customer A + Product Y → allowed
+Customer B + Product X → allowed
+Customer A + Product X → duplicate, rejected */
+
 @Entity
+@Table(
+        name = "product_review",
+        uniqueConstraints = {
+                @UniqueConstraint(
+                        name = "uk_product_review_customer_product",
+                        columnNames = {"customer_id", "product_id"}
+                )
+        }
+)
 @Getter
 @Setter
 @NoArgsConstructor
