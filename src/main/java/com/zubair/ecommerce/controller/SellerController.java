@@ -54,11 +54,11 @@ public class SellerController {
         );
     }
 
-    @Operation(summary = "Update my office address")
-    @PutMapping("/address")
+    @Operation(summary = "Partially update my office address")
+    @PatchMapping("/address")
     public ResponseEntity<ApiResponseDTO> updateAddress(
             @AuthenticationPrincipal CustomUserDetails userDetails,
-            @Valid @RequestBody AddressDTO request
+            @Valid @RequestBody UpdateSellerAddressRequestDTO request
     ) {
         return ResponseEntity.ok(
                 sellerService.updateAddress(

@@ -134,7 +134,7 @@ public class SellerServiceImpl implements SellerService {
     @Transactional
     public ApiResponseDTO updateAddress(
             UUID userId,
-            AddressDTO request
+            UpdateSellerAddressRequestDTO request
     ) {
         sellerRepository.findByUserId(userId)
                 .filter(seller ->
@@ -143,9 +143,16 @@ public class SellerServiceImpl implements SellerService {
                 .orElseThrow(() ->
                         new ApiException("Seller profile not found", 404));
 
-        if (request.getLabel() != AddressType.OFFICE) {
+        boolean emptyRequest =
+                request.getAddressLine() == null
+                        && request.getCity() == null
+                        && request.getState() == null
+                        && request.getCountry() == null
+                        && request.getZipCode() == null;
+
+        if (emptyRequest) {
             throw new ApiException(
-                    "Seller company address must have the OFFICE label",
+                    "Provide at least one address field to update",
                     400
             );
         }
@@ -153,7 +160,8 @@ public class SellerServiceImpl implements SellerService {
         List<Address> officeAddresses = addressRepository
                 .findAllByUser_IdAndIsDeletedFalse(userId)
                 .stream()
-                .filter(address -> address.getLabel() == AddressType.OFFICE)
+                .filter(address ->
+                        address.getLabel() == AddressType.OFFICE)
                 .toList();
 
         if (officeAddresses.isEmpty()) {
@@ -169,11 +177,25 @@ public class SellerServiceImpl implements SellerService {
 
         Address address = officeAddresses.getFirst();
 
-        address.setAddressLine(request.getAddressLine().strip());
-        address.setCity(request.getCity().strip());
-        address.setState(request.getState().strip());
-        address.setCountry(request.getCountry().strip());
-        address.setZipCode(request.getZipCode().strip());
+        if (request.getAddressLine() != null) {
+            address.setAddressLine(request.getAddressLine().strip());
+        }
+
+        if (request.getCity() != null) {
+            address.setCity(request.getCity().strip());
+        }
+
+        if (request.getState() != null) {
+            address.setState(request.getState().strip());
+        }
+
+        if (request.getCountry() != null) {
+            address.setCountry(request.getCountry().strip());
+        }
+
+        if (request.getZipCode() != null) {
+            address.setZipCode(request.getZipCode().strip());
+        }
 
         return new ApiResponseDTO(
                 "Office address updated successfully",
