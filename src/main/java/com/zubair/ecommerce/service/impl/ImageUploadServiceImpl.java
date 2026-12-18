@@ -8,6 +8,10 @@ import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.stereotype.Service;
 import org.springframework.web.multipart.MultipartFile;
+import java.nio.file.LinkOption;
+import java.util.List;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
 
 import javax.imageio.ImageIO;
 import javax.imageio.ImageReader;
@@ -83,7 +87,7 @@ public class ImageUploadServiceImpl implements ImageUploadService {
             Files.move(
                     temporaryFile,
                     destination,
-                    StandardCopyOption.REPLACE_EXISTING
+                    StandardCopyOption.REPLACE_EXISTING /* If a file with this exact same name already exists at the destination, overwrite it with the new one instead of throwing an error. */
             );
 
             return new ApiResponseDTO(
@@ -349,5 +353,54 @@ public class ImageUploadServiceImpl implements ImageUploadService {
         }
 
         return new FileSystemResource(imagePath);
+    }
+
+    @Override
+    public List<String> getSecondaryImageNames(
+            UUID productId,
+            UUID variationId
+    ) {
+        Path directory = productDirectory
+                .resolve(productId.toString())
+                .resolve("variations")
+                .resolve(variationId.toString());
+
+        if (!Files.exists(directory)) {
+            return List.of();
+        }
+
+        String uuidPattern =
+                "[0-9a-fA-F]{8}-"
+                        + "[0-9a-fA-F]{4}-"
+                        + "[0-9a-fA-F]{4}-"
+                        + "[0-9a-fA-F]{4}-"
+                        + "[0-9a-fA-F]{12}";
+
+        Pattern secondaryFilename = Pattern.compile(
+                Pattern.quote(variationId.toString())
+                        + "-(?:secondary-)?"
+                        + uuidPattern
+                        + "\\.png"
+        );
+
+        try (Stream<Path> files = Files.list(directory)) {
+            return files
+                    .filter(path ->
+                            Files.isRegularFile(
+                                    path,
+                                    LinkOption.NOFOLLOW_LINKS
+                            ))
+                    .map(path -> path.getFileName().toString())
+                    .filter(filename ->
+                            secondaryFilename.matcher(filename).matches())
+                    .sorted()
+                    .toList();
+
+        } catch (IOException exception) {
+            throw new ApiException(
+                    "Could not list variation images",
+                    500
+            );
+        }
     }
 }

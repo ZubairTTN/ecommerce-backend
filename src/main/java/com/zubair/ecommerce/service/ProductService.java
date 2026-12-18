@@ -118,4 +118,20 @@ public interface ProductService {
     );
 
     CategoryFilterResponseDTO getCategoryFilters(UUID categoryId);
+
+    Resource getVariationPrimaryImageForCustomer(
+            UUID productId,
+            UUID variationId
+    );
+
+    List<String> getSecondaryImageNamesForCustomer(
+            UUID productId,
+            UUID variationId
+    );
+
+    Resource getSecondaryImageForCustomer(
+            UUID productId,
+            UUID variationId,
+            String filename
+    );
 }

@@ -1,6 +1,7 @@
 package com.zubair.ecommerce.config;
 
 import com.zubair.ecommerce.filter.JwtAuthenticationFilter;
+import com.zubair.ecommerce.handler.SecurityErrorWriter;
 import com.zubair.ecommerce.repository.AccessTokenRepository;
 import com.zubair.ecommerce.service.impl.CustomUserDetailsServiceImpl;
 import com.zubair.ecommerce.util.JwtUtil;
@@ -46,11 +47,14 @@ public class SecurityConfig {
             HttpSecurity http,
             JwtUtil jwtUtil,
             CustomUserDetailsServiceImpl userDetailsService,
-            AccessTokenRepository accessTokenRepository)
+            AccessTokenRepository accessTokenRepository,
+            SecurityErrorWriter securityErrorWriter)
             throws Exception {
 
         JwtAuthenticationFilter jwtFilter =
-                new JwtAuthenticationFilter(jwtUtil, userDetailsService, accessTokenRepository);
+                new JwtAuthenticationFilter(
+                        jwtUtil, userDetailsService, accessTokenRepository, securityErrorWriter
+                );
 
         http
                 .csrf(csrf -> csrf.disable())
@@ -58,16 +62,16 @@ public class SecurityConfig {
                         .sessionCreationPolicy(SessionCreationPolicy.STATELESS)
                 )
                 .exceptionHandling(exceptions -> exceptions
-                        .authenticationEntryPoint((request, response, exception) -> {
-                            response.setStatus(
-                                    HttpServletResponse.SC_UNAUTHORIZED
-                            );
-                            response.setContentType("application/json");
-                            response.getWriter().write(
-                                    "{\"message\":\"Authentication required\","
-                                            + "\"status\":401}"
-                            );
-                        })
+                        .authenticationEntryPoint((request, response, exception) ->
+                                securityErrorWriter.write(
+                                        request, response, "auth.required",
+                                        HttpServletResponse.SC_UNAUTHORIZED
+                                ))
+                        .accessDeniedHandler((request, response, exception) ->
+                                securityErrorWriter.write(
+                                        request, response, "auth.access-denied",
+                                        HttpServletResponse.SC_FORBIDDEN
+                                ))
                 )
                 .authorizeHttpRequests(authorize -> authorize
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()

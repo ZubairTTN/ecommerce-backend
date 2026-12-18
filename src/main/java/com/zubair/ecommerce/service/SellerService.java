@@ -14,7 +14,10 @@ public interface SellerService {
             UpdateSellerProfileRequestDTO request
     );
 
-    ApiResponseDTO updateAddress(UUID userId, AddressDTO request);
+    ApiResponseDTO updateAddress(
+            UUID userId,
+            UpdateSellerAddressRequestDTO request
+    );
 
     List<CategoryDetailsResponseDTO> getCategories();
 

@@ -3,6 +3,7 @@ package com.zubair.ecommerce.filter;
 import com.zubair.ecommerce.service.impl.CustomUserDetails;
 import com.zubair.ecommerce.service.impl.CustomUserDetailsServiceImpl;
 import com.zubair.ecommerce.util.JwtUtil;
+import com.zubair.ecommerce.handler.SecurityErrorWriter;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import jakarta.servlet.FilterChain;
@@ -28,6 +29,7 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final JwtUtil jwtUtil;
     private final CustomUserDetailsServiceImpl userDetailsService;
     private final AccessTokenRepository accessTokenRepository;
+    private final SecurityErrorWriter securityErrorWriter;
 
     @Override
     protected void doFilterInternal(
@@ -104,11 +106,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             SecurityContextHolder.clearContext();
 
-            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            response.setContentType("application/json");
-            response.getWriter().write(
-                    "{\"message\":\"Invalid or expired access token\","
-                            + "\"status\":401}"
+            securityErrorWriter.write(
+                    request,
+                    response,
+                    "auth.access-token-invalid",
+                    HttpServletResponse.SC_UNAUTHORIZED
             );
             return;
         }

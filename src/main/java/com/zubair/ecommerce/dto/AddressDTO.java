@@ -14,26 +14,26 @@ import lombok.Setter;
 @NoArgsConstructor
 public class AddressDTO {
 
-    @NotBlank(message = "Address line is required")
-    @Size(max = 50)
+    @NotBlank(message = "{validation.address-line.required}")
+    @Size(max = 50, message = "{validation.address-line.max}")
     private String addressLine;
 
-    @NotBlank(message = "City is required")
-    @Size(max = 20)
+    @NotBlank(message = "{validation.city.required}")
+    @Size(max = 20, message = "{validation.address-field.max}")
     private String city;
 
-    @NotBlank(message = "State is required")
-    @Size(max = 20)
+    @NotBlank(message = "{validation.state.required}")
+    @Size(max = 20, message = "{validation.address-field.max}")
     private String state;
 
-    @NotBlank(message = "Country is required")
-    @Size(max = 20)
+    @NotBlank(message = "{validation.country.required}")
+    @Size(max = 20, message = "{validation.address-field.max}")
     private String country;
 
-    @NotBlank(message = "Postal code is required")
-    @Size(max = 20)
+    @NotBlank(message = "{validation.zip-code.required}")
+    @Size(max = 20, message = "{validation.address-field.max}")
     private String zipCode;
 
-    @NotNull(message = "Address label is required")
+    @NotNull(message = "{validation.address-label.required}")
     private AddressType label;
 }
