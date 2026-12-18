@@ -87,7 +87,7 @@ public class ImageUploadServiceImpl implements ImageUploadService {
             Files.move(
                     temporaryFile,
                     destination,
-                    StandardCopyOption.REPLACE_EXISTING
+                    StandardCopyOption.REPLACE_EXISTING /* If a file with this exact same name already exists at the destination, overwrite it with the new one instead of throwing an error. */
             );
 
             return new ApiResponseDTO(
