@@ -1,10 +1,21 @@
 # 🛍️ ECommerce Backend
 
-A multi-vendor e-commerce REST API built with Java and Spring Boot. The application supports separate administrator, seller, and customer accounts, a category-driven product catalogue, product variations, Cart and wishlist management, and order processing.
+![Java](https://img.shields.io/badge/Java-21-orange?logo=openjdk)
+![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4.1.2-brightgreen?logo=springboot)
+![MySQL](https://img.shields.io/badge/MySQL-8-blue?logo=mysql)
+![Security](https://img.shields.io/badge/Security-JWT%20%7C%20RBAC-6f42c1)
 
-This README describes the implementation on the `phase-5` branch.
+A production-style, multi-vendor e-commerce REST API built with Java 21 and Spring Boot. The platform provides separate administrator, seller, and customer workflows—from account activation and catalogue management to cart, wishlist, checkout, delivery, returns, refunds, and product reviews.
 
-**Quick navigation:** [Stack](#technology-stack) · [Features](#features) · [Structure](#application-structure) · [Setup](#setup) · [API examples](#api-usage) · [Build & tests](#build-and-tests)
+The project is designed around a layered architecture, UUID-based entities, role-based access control, transactional service methods, and DTO-based API contracts.
+
+**Quick navigation:** [Highlights](#features) · [Technology](#technology-stack) · [Architecture](#application-structure) · [Setup](#setup) · [API guide](#api-usage) · [Testing](#build-and-tests)
+
+## 🚦 Project status
+
+The core ecommerce workflows are implemented and documented. Use the `main` branch as the stable integration branch; phase branches contain the incremental development history.
+
+> **Security note:** Never commit `.env` files, database passwords, SMTP credentials, JWT secrets, access tokens, or refresh tokens.
 
 <a name="technology-stack"></a>
 
@@ -23,7 +34,7 @@ This README describes the implementation on the `phase-5` branch.
 
 <a name="features"></a>
 
-## ✨ Features
+## ✨ Highlights
 
 ### 🔐 Authentication and Accounts
 
@@ -86,6 +97,22 @@ This README describes the implementation on the `phase-5` branch.
 - Local filesystem image storage with image-format and size validation.
 - OpenAPI documentation and Swagger UI.
 
+### 🔄 Typical request flow
+
+```text
+Client (Postman / Frontend)
+        ↓
+JWT security filter + role authorization
+        ↓
+Controller validates request DTO
+        ↓
+Service applies business rules in a transaction
+        ↓
+Repository reads/writes MySQL
+        ↓
+DTO response returned to client
+```
+
 <a name="application-structure"></a>
 
 ## 🏗️ Application Structure
@@ -118,14 +145,14 @@ Requests pass through the security filter chain before reaching controllers. Con
 
 ## 🚀 Local Setup
 
-### 1. Clone the Application
+### 1. Clone the application
 
 ```bash
-git clone --branch phase-5 https://github.com/ZubairTTN/ecommerce-backend.git
+git clone https://github.com/ZubairTTN/ecommerce-backend.git
 cd ecommerce-backend
 ```
 
-### 2. Create the Database and User
+### 2. Create the database and user
 
 Run the following with a MySQL account that can create users and grant privileges. Replace the sample password with your own value.
 
@@ -153,7 +180,7 @@ spring.jpa.hibernate.ddl-auto=update
 
 Hibernate creates or updates mapped tables when the application starts. Match the database name's case to the JDBC URL.
 
-### 3. Configure Environment Variables
+### 3. Configure environment variables
 
 Create a local `.env` file in the project root:
 
@@ -191,7 +218,7 @@ set +a
 
 For IntelliJ, supply the same variables in the application's Run Configuration, or launch it from a shell that has exported them.
 
-### 4. Configure Seller Reminders
+### 4. Configure seller reminders
 
 For daily reminders at midnight, set these values in `src/main/resources/application.properties`:
 
@@ -211,7 +238,7 @@ Disable reminders for a local run with:
 ./mvnw spring-boot:run -Dspring-boot.run.arguments="--app.order-reminder.enabled=false"
 ```
 
-### 5. Run the Application
+### 5. Run the application
 
 From the project root, with the environment variables loaded:
 
@@ -231,6 +258,16 @@ Default URLs:
 
 ## 🔌 Using the API
 
+All protected endpoints require:
+
+```http
+Authorization: Bearer <accessToken>
+```
+
+Use the Swagger UI for the complete endpoint list and generated request schemas:
+
+`http://localhost:8080/swagger-ui/index.html`
+
 ### Authenticate
 
 ```http
@@ -245,7 +282,7 @@ Content-Type: application/json
 }
 ```
 
-Login returns access and refresh tokens, token type, email, and role. Send the access token on protected requests:
+Login returns an access token, refresh token, token type, email, and role. Send the access token on protected requests:
 
 ```http
 Authorization: Bearer <accessToken>
